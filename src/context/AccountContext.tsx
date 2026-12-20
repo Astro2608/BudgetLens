@@ -200,6 +200,7 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
       await saveAppData(getScopedKey('txs', id), []);
       await saveAppData(getScopedKey('bal', id), 0);
       await saveAppData(getScopedKey('loans', id), []);
+      await saveAppData(getScopedKey('history', id), []);
       await saveAppData(getScopedKey('conf', id), null);
     } catch (e) {
       console.warn('Error purging deleted account storage:', e);

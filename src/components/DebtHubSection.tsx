@@ -14,8 +14,12 @@ interface DebtHubSectionProps {
   loans: Loan[];
   transactions: Transaction[];
   categoryConfigs?: Record<CategoryKey, CategoryConfig>;
+  historyCount?: number;
   onAddLoanClick: () => void;
+  onEditLoan?: (loan: Loan) => void;
+  onClearLoan?: (loan: Loan) => void;
   onDeleteLoan: (id: string) => void;
+  onOpenHistory?: () => void;
   onLinkTransactions?: (transactionIds: string[], loan: Loan) => void;
   onAddBatchTransactions?: (txs: Omit<Transaction, 'id'>[]) => void;
 }
@@ -24,8 +28,12 @@ export const DebtHubSection: React.FC<DebtHubSectionProps> = ({
   loans,
   transactions,
   categoryConfigs = {},
+  historyCount = 0,
   onAddLoanClick,
+  onEditLoan,
+  onClearLoan,
   onDeleteLoan,
+  onOpenHistory,
   onLinkTransactions,
   onAddBatchTransactions
 }) => {
@@ -67,27 +75,54 @@ export const DebtHubSection: React.FC<DebtHubSectionProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onAddLoanClick}
-          style={{
-            backgroundColor: 'var(--color-primary-light)',
-            color: 'var(--color-primary)',
-            border: '1px solid var(--color-primary-border)',
-            padding: '5px 12px',
-            borderRadius: '8px',
-            fontSize: '12px',
-            fontWeight: 700,
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '4px',
-            transition: 'all 0.15s ease'
-          }}
-        >
-          <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>add</span>
-          Add Loan
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          {onOpenHistory && historyCount > 0 && (
+            <button
+              type="button"
+              onClick={onOpenHistory}
+              title="View cleared loans in Account History"
+              style={{
+                backgroundColor: 'var(--bg-canvas-subtle)',
+                color: 'var(--text-muted)',
+                border: '1px solid var(--border-subtle)',
+                padding: '5px 9px',
+                borderRadius: '8px',
+                fontSize: '11.5px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+                fontFamily: 'inherit',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: '15px', color: '#10b981' }}>history</span>
+              {historyCount}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onAddLoanClick}
+            style={{
+              backgroundColor: 'var(--color-primary-light)',
+              color: 'var(--color-primary)',
+              border: '1px solid var(--color-primary-border)',
+              padding: '5px 12px',
+              borderRadius: '8px',
+              fontSize: '12px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>add</span>
+            Add Loan
+          </button>
+        </div>
       </div>
 
       {/* Body: Empty State or Loan Cards */}
@@ -152,6 +187,8 @@ export const DebtHubSection: React.FC<DebtHubSectionProps> = ({
               transactions={transactions}
               allLoans={loans}
               categoryConfigs={categoryConfigs}
+              onEdit={onEditLoan}
+              onClear={onClearLoan}
               onDelete={onDeleteLoan}
               onLinkTransactions={onLinkTransactions}
               onAddBatchTransactions={onAddBatchTransactions}

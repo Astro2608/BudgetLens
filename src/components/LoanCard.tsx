@@ -25,6 +25,8 @@ interface LoanCardProps {
   transactions: Transaction[];
   allLoans?: Loan[];
   categoryConfigs?: Record<CategoryKey, CategoryConfig>;
+  onEdit?: (loan: Loan) => void;
+  onClear?: (loan: Loan) => void;
   onDelete?: (id: string) => void;
   onLinkTransactions?: (transactionIds: string[], loan: Loan) => void;
   onAddBatchTransactions?: (txs: Omit<Transaction, 'id'>[]) => void;
@@ -35,6 +37,8 @@ export const LoanCard: React.FC<LoanCardProps> = ({
   transactions,
   allLoans = [],
   categoryConfigs = {},
+  onEdit,
+  onClear,
   onDelete,
   onLinkTransactions,
   onAddBatchTransactions
@@ -250,6 +254,94 @@ export const LoanCard: React.FC<LoanCardProps> = ({
         </div>
       </div>
 
+      {/* Quick Action Bar (visible even when collapsed for instant discoverability) */}
+      {(onEdit || onClear) && !expanded && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '6px',
+            marginTop: '10px',
+            paddingTop: '10px',
+            borderTop: '1px solid var(--border-subtle)',
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {onEdit && (
+              <button
+                type="button"
+                onClick={() => onEdit(loan)}
+                title="Edit loan details"
+                style={{
+                  backgroundColor: 'var(--bg-canvas-subtle)',
+                  color: 'var(--text-muted)',
+                  border: '1px solid var(--border-subtle)',
+                  padding: '4px 9px',
+                  borderRadius: '7px',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  fontFamily: 'inherit',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: '13px' }}>edit</span>
+                Edit
+              </button>
+            )}
+            {onClear && (
+              <button
+                type="button"
+                onClick={() => onClear(loan)}
+                title="Mark loan as cleared and archive to Account History"
+                style={{
+                  backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                  color: '#10b981',
+                  border: '1px solid rgba(16, 185, 129, 0.28)',
+                  padding: '4px 9px',
+                  borderRadius: '7px',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  fontFamily: 'inherit',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: '13px' }}>check_circle</span>
+                Cleared
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: 'var(--text-subtle)',
+              fontSize: '10.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '2px',
+              fontFamily: 'inherit',
+            }}
+          >
+            Details
+            <span className="material-symbols-outlined" style={{ fontSize: '14px' }}>expand_more</span>
+          </button>
+        </div>
+      )}
+
       {/* Smart Match Suggestions Section */}
       <LoanSmartMatchBanner
         candidates={matchingCandidates}
@@ -421,7 +513,7 @@ export const LoanCard: React.FC<LoanCardProps> = ({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#10b981' }} />
-                    <span style={{ color: '#475569' }}>Principal Reduced</span>
+                    <span style={{ color: 'var(--text-muted)' }}>Principal Reduced</span>
                   </div>
                   <span style={{ fontWeight: 800, color: '#10b981' }}>{formatCurrency(principalPaid)}</span>
                 </div>
@@ -430,7 +522,7 @@ export const LoanCard: React.FC<LoanCardProps> = ({
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#ef4444' }} />
-                      <span style={{ color: '#475569' }}>Estimated Interest Fee ({loan.interestRate}% p.a.)</span>
+                      <span style={{ color: 'var(--text-muted)' }}>Estimated Interest Fee ({loan.interestRate}% p.a.)</span>
                     </div>
                     <span style={{ fontWeight: 700, color: '#ef4444' }}>{formatCurrency(estimatedInterestPaid)}</span>
                   </div>
@@ -463,47 +555,109 @@ export const LoanCard: React.FC<LoanCardProps> = ({
               </div>
             </div>
 
-            {/* Remove Loan Button */}
-            {onDelete && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (!isConfirmingDelete) {
-                    setIsConfirmingDelete(true);
-                    setTimeout(() => setIsConfirmingDelete(false), 3500);
-                  } else {
-                    onDelete(loan.id);
-                  }
-                }}
-                style={{
-                  backgroundColor: isConfirmingDelete ? '#dc2626' : 'rgba(239, 68, 68, 0.1)',
-                  color: isConfirmingDelete ? '#ffffff' : '#ef4444',
-                  border: isConfirmingDelete ? '1px solid #b91c1c' : '1px solid rgba(239, 68, 68, 0.25)',
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  fontSize: '11.5px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '4px',
-                  marginTop: '6px',
-                  transition: 'all 0.15s ease'
-                }}
-                onMouseOver={e => {
-                  if (!isConfirmingDelete) e.currentTarget.style.backgroundColor = '#fecaca';
-                }}
-                onMouseOut={e => {
-                  if (!isConfirmingDelete) e.currentTarget.style.backgroundColor = '#fee2e2';
-                }}
-              >
-                <span className="material-symbols-outlined" style={{ fontSize: '15px' }}>
-                  {isConfirmingDelete ? 'warning' : 'delete'}
-                </span>
-                {isConfirmingDelete ? 'Click Again to Confirm Delete' : 'Remove Loan'}
-              </button>
+            {/* Loan Lifecycle Action Bar */}
+            {(onEdit || onClear || onDelete) && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '4px' }}>
+                {(onEdit || onClear) && (
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    {onEdit && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEdit(loan);
+                        }}
+                        style={{
+                          flex: 1,
+                          backgroundColor: 'var(--bg-canvas-subtle)',
+                          color: 'var(--text-main)',
+                          border: '1px solid var(--border-subtle)',
+                          padding: '8px 12px',
+                          borderRadius: '8px',
+                          fontSize: '11.5px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '5px',
+                          fontFamily: 'inherit',
+                          transition: 'all 0.15s ease',
+                        }}
+                      >
+                        <span className="material-symbols-outlined" style={{ fontSize: '15px' }}>edit</span>
+                        Edit Loan
+                      </button>
+                    )}
+
+                    {onClear && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onClear(loan);
+                        }}
+                        style={{
+                          flex: 1.2,
+                          backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                          color: '#10b981',
+                          border: '1px solid rgba(16, 185, 129, 0.3)',
+                          padding: '8px 12px',
+                          borderRadius: '8px',
+                          fontSize: '11.5px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '5px',
+                          fontFamily: 'inherit',
+                          transition: 'all 0.15s ease',
+                        }}
+                      >
+                        <span className="material-symbols-outlined" style={{ fontSize: '15px' }}>verified</span>
+                        Mark Cleared
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {onDelete && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (!isConfirmingDelete) {
+                        setIsConfirmingDelete(true);
+                        setTimeout(() => setIsConfirmingDelete(false), 3500);
+                      } else {
+                        onDelete(loan.id);
+                      }
+                    }}
+                    style={{
+                      backgroundColor: isConfirmingDelete ? '#dc2626' : 'rgba(239, 68, 68, 0.08)',
+                      color: isConfirmingDelete ? '#ffffff' : '#ef4444',
+                      border: isConfirmingDelete ? '1px solid #b91c1c' : '1px solid rgba(239, 68, 68, 0.25)',
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '4px',
+                      fontFamily: 'inherit',
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    <span className="material-symbols-outlined" style={{ fontSize: '15px' }}>
+                      {isConfirmingDelete ? 'warning' : 'delete'}
+                    </span>
+                    {isConfirmingDelete ? 'Click Again to Confirm Delete' : 'Remove Loan'}
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </div>

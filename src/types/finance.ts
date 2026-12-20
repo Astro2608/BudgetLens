@@ -84,3 +84,42 @@ export interface Loan {
   fixedMonthlyPayment?: number; 
   isReverseEstimated?: boolean; // Reverse estimated from monthly payment
 }
+
+// ============================================================
+// Account History & Lifecycle Event Types
+// ============================================================
+
+export type AccountHistoryEventType = 'loan_cleared';
+
+export interface ClearedLoanSnapshot {
+  loanId: string;
+  loanName: string;
+  linkedTag: string;
+  initialPrincipal: number;
+  interestRate: number;
+  termMonths: number;
+  startDate: string;
+  clearedDate: string;             // YYYY-MM-DD
+  clearedAt: string;               // ISO 8601
+  clearanceType: 'early' | 'scheduled';
+  totalPaidRecorded: number;
+  principalPaidRecorded: number;
+  interestPaidRecorded: number;
+  remainingBalanceAtClear: number;
+  monthsElapsed: number;
+  monthsSaved: number;
+  isReverseEstimated?: boolean;
+  note?: string;
+}
+
+export interface AccountHistoryEntry {
+  id: string;
+  accountId: string;
+  type: AccountHistoryEventType;
+  title: string;
+  subtitle?: string;
+  amount: number;
+  occurredAt: string;              // ISO 8601
+  effectiveDate: string;           // YYYY-MM-DD
+  loanSnapshot?: ClearedLoanSnapshot;
+}

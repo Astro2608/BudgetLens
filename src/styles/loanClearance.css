@@ -1,0 +1,355 @@
+/* ===================================================================
+   Loan Clearance Achievement Overlay — Executive Fintech Motion
+   Deliberate, restrained SVG seal + typographic settle (no confetti).
+   =================================================================== */
+
+.lc-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background-color: rgba(9, 13, 22, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  animation: lcBackdropIn 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.lc-card {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  border-radius: 20px;
+  background-color: var(--bg-card);
+  border: 1px solid rgba(16, 185, 129, 0.34);
+  box-shadow:
+    0 24px 64px -16px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(16, 185, 129, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  padding: 36px 32px 28px;
+  overflow: hidden;
+  text-align: center;
+  animation: lcCardEnter 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Subtle single-pass metallic sheen along the top edge */
+.lc-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -60%;
+  width: 60%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(16, 185, 129, 0.85),
+    rgba(255, 255, 255, 0.9),
+    rgba(16, 185, 129, 0.85),
+    transparent
+  );
+  animation: lcEdgeSheen 1200ms cubic-bezier(0.22, 1, 0.36, 1) 260ms forwards;
+  pointer-events: none;
+}
+
+/* Very soft top radial vignette */
+.lc-card::after {
+  content: '';
+  position: absolute;
+  top: -40px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 260px;
+  height: 140px;
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.14) 0%, transparent 72%);
+  pointer-events: none;
+}
+
+.lc-seal-wrap {
+  position: relative;
+  width: 80px;
+  height: 80px;
+  margin: 0 auto 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+
+.lc-seal-halo {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(16, 185, 129, 0.55);
+  opacity: 0;
+  animation: lcHaloPulse 950ms cubic-bezier(0.16, 1, 0.3, 1) 460ms forwards;
+  pointer-events: none;
+}
+
+.lc-seal-svg {
+  width: 80px;
+  height: 80px;
+  display: block;
+}
+
+.lc-ring-track {
+  fill: rgba(16, 185, 129, 0.08);
+  stroke: var(--border-subtle);
+  stroke-width: 2.25;
+}
+
+.lc-ring-progress {
+  fill: none;
+  stroke: #10b981;
+  stroke-width: 2.75;
+  stroke-linecap: round;
+  stroke-dasharray: 213.63;
+  stroke-dashoffset: 213.63;
+  transform: rotate(-90deg);
+  transform-origin: 40px 40px;
+  animation: lcRingDraw 640ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards;
+}
+
+.lc-checkmark {
+  fill: none;
+  stroke: #10b981;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 42;
+  stroke-dashoffset: 42;
+  animation: lcCheckDraw 300ms cubic-bezier(0.22, 1, 0.36, 1) 520ms forwards;
+}
+
+.lc-stagger {
+  position: relative;
+  z-index: 1;
+  opacity: 0;
+  transform: translateY(8px);
+  animation: lcFadeUp 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.lc-stagger-1 { animation-delay: 240ms; }
+.lc-stagger-2 { animation-delay: 320ms; }
+.lc-stagger-3 { animation-delay: 400ms; }
+.lc-stagger-4 { animation-delay: 480ms; }
+.lc-stagger-5 { animation-delay: 560ms; }
+
+.lc-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #10b981;
+  margin-bottom: 8px;
+}
+
+.lc-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-main);
+  line-height: 1.25;
+}
+
+.lc-amount {
+  margin: 12px 0 4px;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.lc-caption {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 0 0 22px;
+}
+
+.lc-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  gap: 10px;
+  padding: 14px 12px;
+  border-radius: 12px;
+  background-color: var(--bg-canvas-subtle);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 20px;
+}
+
+.lc-meta-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-subtle);
+  margin-bottom: 3px;
+}
+
+.lc-meta-value {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-meta-value.accent {
+  color: #10b981;
+}
+
+.lc-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.lc-btn-secondary {
+  flex: 0.5;
+  padding: 11px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-canvas-subtle);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.lc-btn-secondary:hover {
+  color: var(--text-main);
+}
+
+.lc-btn-primary {
+  flex: 1;
+  padding: 11px 16px;
+  border-radius: 10px;
+  border: none;
+  background-color: #10b981;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background-color 150ms ease;
+}
+
+.lc-btn-primary:hover {
+  background-color: #059669;
+}
+
+.lc-archive-note {
+  margin-top: 14px;
+  font-size: 11px;
+  color: var(--text-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+/* Precision auto-dismiss hairline rail */
+.lc-progress-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  background-color: rgba(16, 185, 129, 0.14);
+  overflow: hidden;
+}
+
+.lc-progress-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #0d9488, #10b981);
+  transform-origin: left center;
+  animation: lcRailDrain 5200ms linear forwards;
+}
+
+.lc-card:hover .lc-progress-fill {
+  animation-play-state: paused;
+}
+
+@keyframes lcBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes lcCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes lcEdgeSheen {
+  0% { left: -60%; }
+  100% { left: 110%; }
+}
+
+@keyframes lcRingDraw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes lcCheckDraw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes lcHaloPulse {
+  0% {
+    opacity: 0.65;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.42);
+  }
+}
+
+@keyframes lcFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lcRailDrain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+/* Respect accessibility preference */
+@media (prefers-reduced-motion: reduce) {
+  .lc-backdrop,
+  .lc-card,
+  .lc-card::before,
+  .lc-seal-halo,
+  .lc-ring-progress,
+  .lc-checkmark,
+  .lc-stagger,
+  .lc-progress-fill {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+  }
+}

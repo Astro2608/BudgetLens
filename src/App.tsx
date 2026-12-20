@@ -8,7 +8,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { calculateFinanceSummary, formatSGD } from './utils/financeCalculator';
-import { Transaction, CategoryKey, CategoryConfig, Loan } from './types/finance';
+import { Transaction, CategoryKey, CategoryConfig, Loan, AccountHistoryEntry } from './types/finance';
 import { DEFAULT_CATEGORY_CONFIGS, ensureUniqueCategoryColors, detectCategoryFromTitle } from './config/categoryConfig';
 
 import { Sidebar } from './components/Sidebar';
@@ -30,9 +30,17 @@ import { WelcomeScreen } from './components/WelcomeScreen';
 import { DashboardTour } from './components/DashboardTour';
 import { DebtHubSection } from './components/DebtHubSection';
 import { AddLoanModal } from './components/AddLoanModal';
+import { ClearLoanModal } from './components/ClearLoanModal';
+import { LoanClearedOverlay } from './components/LoanClearedOverlay';
+import { AccountHistoryView } from './components/AccountHistoryView';
 import { EditTransactionModal } from './components/EditTransactionModal';
 import { SubAccountModal } from './components/SubAccountModal';
 import { SubAccountView } from './components/SubAccountView';
+import {
+  calculateLoanAmortization,
+  calculateMonthlyTargetPayment,
+  buildClearedLoanHistoryEntry,
+} from './utils/loanAmortization';
 import { getFileHandle, verifyPermission, writeToFile, saveAppData, getAppData } from './utils/fileSystem';
 import { exportToMarkdown, exportToCSV } from './utils/exportUtils';
 import { CurrencyProvider, useCurrency } from './context/CurrencyContext';
@@ -59,18 +67,25 @@ const AppContent: React.FC = () => {
   const [isDataLoaded, setIsDataLoaded] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loans, setLoans] = useState<Loan[]>([]);
+  const [accountHistory, setAccountHistory] = useState<AccountHistoryEntry[]>([]);
+  const [historyLoadedForAccount, setHistoryLoadedForAccount] = useState<string | null>(null);
   const [initialBalance, setInitialBalance] = useState<number>(0);
   const [categoryConfigs, setCategoryConfigs] = useState<Record<CategoryKey, CategoryConfig>>(DEFAULT_CATEGORY_CONFIGS);
   const [manualTour, setManualTour] = useState<boolean>(false);
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isAddLoanModalOpen, setIsAddLoanModalOpen] = useState(false);
+  const [editingLoan, setEditingLoan] = useState<Loan | null>(null);
+  const [clearingLoan, setClearingLoan] = useState<Loan | null>(null);
+  const [celebrationEntry, setCelebrationEntry] = useState<AccountHistoryEntry | null>(null);
+  const [highlightedHistoryId, setHighlightedHistoryId] = useState<string | null>(null);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
-  // Sub-account view routing
+  // Page & Sub-account view routing
+  const [activePage, setActivePage] = useState<'dashboard' | 'history' | 'subaccount'>('dashboard');
   const [activeSubAccountId, setActiveSubAccountId] = useState<string | null>(null);
   const [isSubAccountModalOpen, setIsSubAccountModalOpen] = useState(false);
   const [subAccountModalMode, setSubAccountModalMode] = useState<'create' | 'edit'>('create');
@@ -109,6 +124,7 @@ const AppContent: React.FC = () => {
       try {
         const txsKey = getScopedKey('txs', activeAccount.id);
         const loansKey = getScopedKey('loans', activeAccount.id);
+        const historyKey = getScopedKey('history', activeAccount.id);
         const balKey = getScopedKey('bal', activeAccount.id);
         const confKey = getScopedKey('conf', activeAccount.id);
 
@@ -147,6 +163,12 @@ const AppContent: React.FC = () => {
         }
         if (isMounted) {
           setLoans(savedLoans && Array.isArray(savedLoans) ? savedLoans : []);
+        }
+
+        const savedHistory = await getAppData(historyKey);
+        if (isMounted) {
+          setAccountHistory(savedHistory && Array.isArray(savedHistory) ? savedHistory : []);
+          setHistoryLoadedForAccount(activeAccount.id);
         }
 
         let savedBal = await getAppData(balKey);
@@ -205,6 +227,16 @@ const AppContent: React.FC = () => {
       isMounted = false;
     };
   }, [activeAccount.id, isAccountDataLoaded]);
+
+  // Clear transient loan dialogs & cross-account sub-account selection on account switch
+  useEffect(() => {
+    setEditingLoan(null);
+    setClearingLoan(null);
+    setCelebrationEntry(null);
+    setHighlightedHistoryId(null);
+    setActiveSubAccountId(null);
+    setActivePage((prev) => (prev === 'subaccount' ? 'dashboard' : prev));
+  }, [activeAccount.id]);
 
   // Subtle visual feedback toast notification state
   const [toast, setToast] = useState<{
@@ -265,6 +297,12 @@ const AppContent: React.FC = () => {
     const confKey = getScopedKey('conf', activeAccount.id);
     saveAppData(confKey, categoryConfigs).catch(e => console.error(e));
   }, [categoryConfigs, isDataLoaded, activeAccount.id]);
+
+  useEffect(() => {
+    if (!isDataLoaded || !activeAccount.id || historyLoadedForAccount !== activeAccount.id) return;
+    const historyKey = getScopedKey('history', activeAccount.id);
+    saveAppData(historyKey, accountHistory).catch(e => console.error(e));
+  }, [accountHistory, isDataLoaded, activeAccount.id, historyLoadedForAccount]);
 
   // Compute live financial summary using dynamic baseline & category configs
   const summary = calculateFinanceSummary(transactions, initialBalance, categoryConfigs);
@@ -333,13 +371,57 @@ const AppContent: React.FC = () => {
   };
 
   const handleAddLoan = (loan: Omit<Loan, 'id'>) => {
-    setLoans((prev) => [...prev, { ...loan, id: Date.now().toString() }]);
+    const newLoan: Loan = { ...loan, id: Date.now().toString() };
+    setLoans((prev) => {
+      const updated = [...prev, newLoan];
+      saveAppData(getScopedKey('loans', activeAccount.id), updated).catch(e => console.error(e));
+      return updated;
+    });
+    showToast(newLoan.name, newLoan.initialPrincipal, 'expense', 'Loan Added');
+  };
+
+  const handleUpdateLoan = (updatedLoan: Loan) => {
+    setLoans((prev) => {
+      const updated = prev.map(l => (l.id === updatedLoan.id ? updatedLoan : l));
+      saveAppData(getScopedKey('loans', activeAccount.id), updated).catch(e => console.error(e));
+      return updated;
+    });
+    showToast(updatedLoan.name, updatedLoan.initialPrincipal, 'income', 'Loan Updated');
+  };
+
+  const handleConfirmClearLoan = (loan: Loan, clearedDate: string, note?: string) => {
+    const monthlyTarget = calculateMonthlyTargetPayment(loan);
+    const amortization = calculateLoanAmortization(loan, transactions, loans, monthlyTarget);
+    const entry = buildClearedLoanHistoryEntry(loan, activeAccount.id, amortization, clearedDate, note);
+
+    setLoans((prev) => {
+      const updated = prev.filter(l => l.id !== loan.id);
+      saveAppData(getScopedKey('loans', activeAccount.id), updated).catch(e => console.error(e));
+      return updated;
+    });
+
+    setAccountHistory((prev) => {
+      const updated = [entry, ...prev];
+      saveAppData(getScopedKey('history', activeAccount.id), updated).catch(e => console.error(e));
+      return updated;
+    });
+
+    setClearingLoan(null);
+    setCelebrationEntry(entry);
+  };
+
+  const handleDeleteHistoryEntry = (id: string) => {
+    setAccountHistory((prev) => {
+      const updated = prev.filter(e => e.id !== id);
+      saveAppData(getScopedKey('history', activeAccount.id), updated).catch(e => console.error(e));
+      return updated;
+    });
   };
 
   const handleDeleteLoan = (id: string) => {
     setLoans((prev) => {
       const updated = prev.filter(l => l.id !== id);
-      saveAppData(STORAGE_KEY_LOANS, updated).catch(e => console.error(e));
+      saveAppData(getScopedKey('loans', activeAccount.id), updated).catch(e => console.error(e));
       return updated;
     });
   };
@@ -376,13 +458,16 @@ const AppContent: React.FC = () => {
     setInitialBalance(0);
     setTransactions([]);
     setLoans([]);
+    setAccountHistory([]);
     try {
       const txsKey = getScopedKey('txs', activeAccount.id);
       const loansKey = getScopedKey('loans', activeAccount.id);
+      const historyKey = getScopedKey('history', activeAccount.id);
       const balKey = getScopedKey('bal', activeAccount.id);
       const confKey = getScopedKey('conf', activeAccount.id);
       saveAppData(txsKey, []);
       saveAppData(loansKey, []);
+      saveAppData(historyKey, []);
       saveAppData(balKey, 0);
       saveAppData(confKey, DEFAULT_CATEGORY_CONFIGS);
     } catch (e) { }
@@ -410,16 +495,19 @@ const AppContent: React.FC = () => {
     // Reset state to clean 0
     setTransactions([]);
     setLoans([]);
+    setAccountHistory([]);
     setInitialBalance(0);
     setCategoryConfigs(DEFAULT_CATEGORY_CONFIGS);
 
     // Persist clean 0 state into storage
     const txsKey = getScopedKey('txs', activeAccount.id);
     const loansKey = getScopedKey('loans', activeAccount.id);
+    const historyKey = getScopedKey('history', activeAccount.id);
     const balKey = getScopedKey('bal', activeAccount.id);
     const confKey = getScopedKey('conf', activeAccount.id);
     saveAppData(txsKey, []).catch(e => console.error(e));
     saveAppData(loansKey, []).catch(e => console.error(e));
+    saveAppData(historyKey, []).catch(e => console.error(e));
     saveAppData(balKey, 0).catch(e => console.error(e));
     saveAppData(confKey, DEFAULT_CATEGORY_CONFIGS).catch(e => console.error(e));
 
@@ -513,8 +601,22 @@ const AppContent: React.FC = () => {
         subAccounts={subAccounts}
         transactions={transactions}
         categoryConfigs={categoryConfigs}
+        activePage={activePage}
+        historyCount={accountHistory.length}
         activeSubAccountId={activeSubAccountId}
-        onSelectSubAccount={(id) => { setActiveSubAccountId(id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+        onNavigateDashboard={() => {
+          setActiveSubAccountId(null);
+          setActivePage('dashboard');
+        }}
+        onNavigateHistory={() => {
+          setActiveSubAccountId(null);
+          setActivePage('history');
+        }}
+        onSelectSubAccount={(id) => {
+          setActiveSubAccountId(id);
+          setActivePage('subaccount');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
         onNewSubAccount={() => { setSubAccountModalMode('create'); setEditingSubAccount(null); setIsSubAccountModalOpen(true); }}
       />
 
@@ -528,15 +630,23 @@ const AppContent: React.FC = () => {
 
         {/* Workspace Content */}
         <main className="workspace-content">
-          {/* ── Sub-Account Vault View (takes over when a vault is selected) ── */}
-          {activeSubAccount ? (
+          {/* ── Account History View ── */}
+          {activePage === 'history' ? (
+            <AccountHistoryView
+              entries={accountHistory}
+              highlightedEntryId={highlightedHistoryId}
+              onClearHighlight={() => setHighlightedHistoryId(null)}
+              onBack={() => setActivePage('dashboard')}
+              onDeleteEntry={handleDeleteHistoryEntry}
+            />
+          ) : activePage === 'subaccount' && activeSubAccount ? (
             <SubAccountView
               subAccount={activeSubAccount}
               transactions={transactions}
               categoryConfigs={categoryConfigs}
-              onBack={() => setActiveSubAccountId(null)}
+              onBack={() => { setActiveSubAccountId(null); setActivePage('dashboard'); }}
               onEdit={() => { setSubAccountModalMode('edit'); setEditingSubAccount(activeSubAccount); setIsSubAccountModalOpen(true); }}
-              onDelete={async () => { await deleteSubAccount(activeSubAccount.id); setActiveSubAccountId(null); }}
+              onDelete={async () => { await deleteSubAccount(activeSubAccount.id); setActiveSubAccountId(null); setActivePage('dashboard'); }}
               onAddTransaction={handleAddTransaction}
             />
           ) : (
@@ -619,8 +729,16 @@ const AppContent: React.FC = () => {
                 loans={loans}
                 transactions={transactions}
                 categoryConfigs={categoryConfigs}
-                onAddLoanClick={() => setIsAddLoanModalOpen(true)}
+                historyCount={accountHistory.length}
+                onAddLoanClick={() => { setEditingLoan(null); setIsAddLoanModalOpen(true); }}
+                onEditLoan={(loan) => { setEditingLoan(loan); setIsAddLoanModalOpen(true); }}
+                onClearLoan={(loan) => setClearingLoan(loan)}
                 onDeleteLoan={handleDeleteLoan}
+                onOpenHistory={() => {
+                  setActiveSubAccountId(null);
+                  setActivePage('history');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
                 onLinkTransactions={handleLinkTransactionsToLoan}
                 onAddBatchTransactions={handleAddBatchTransactions}
               />
@@ -662,11 +780,40 @@ const AppContent: React.FC = () => {
         />
       )}
 
-      {/* Add Loan Modal */}
+      {/* Add / Edit Loan Modal */}
       <AddLoanModal
         isOpen={isAddLoanModalOpen}
-        onClose={() => setIsAddLoanModalOpen(false)}
+        mode={editingLoan ? 'edit' : 'create'}
+        initialLoan={editingLoan}
+        onClose={() => {
+          setIsAddLoanModalOpen(false);
+          setEditingLoan(null);
+        }}
         onAddLoan={handleAddLoan}
+        onUpdateLoan={handleUpdateLoan}
+      />
+
+      {/* Mark Loan Cleared Confirmation Modal */}
+      <ClearLoanModal
+        isOpen={Boolean(clearingLoan)}
+        loan={clearingLoan}
+        transactions={transactions}
+        allLoans={loans}
+        onClose={() => setClearingLoan(null)}
+        onConfirmClear={handleConfirmClearLoan}
+      />
+
+      {/* Executive Achievement Overlay on Loan Clearance */}
+      <LoanClearedOverlay
+        entry={celebrationEntry}
+        onDismiss={() => setCelebrationEntry(null)}
+        onViewHistory={(entryId) => {
+          setCelebrationEntry(null);
+          setHighlightedHistoryId(entryId);
+          setActiveSubAccountId(null);
+          setActivePage('history');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
       />
 
       {/* Sub-Account Vault Create / Edit Modal */}

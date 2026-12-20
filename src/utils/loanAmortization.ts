@@ -6,7 +6,7 @@
  * Adhere to SOLID and DRY principles; avoid adding UI logic or creating monolithic functions.
  */
 
-import { Loan, Transaction } from '../types/finance';
+import { Loan, Transaction, ClearedLoanSnapshot, AccountHistoryEntry } from '../types/finance';
 
 export interface AmortizationResult {
   totalPaid: number;
@@ -321,4 +321,73 @@ export function detectMissingLoanMonths(
   }
 
   return missing;
+}
+
+/**
+ * Computes elapsed whole/rounded months between two YYYY-MM-DD dates (clamped >= 0).
+ */
+export function calculateMonthsElapsed(startDate: string, endDate: string): number {
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  if (isNaN(start.getTime()) || isNaN(end.getTime()) || end <= start) {
+    return 0;
+  }
+  const yearDiff = end.getFullYear() - start.getFullYear();
+  const monthDiff = end.getMonth() - start.getMonth();
+  const dayAdjustment = end.getDate() < start.getDate() ? -1 : 0;
+  return Math.max(0, yearDiff * 12 + monthDiff + dayAdjustment);
+}
+
+/**
+ * Builds an immutable AccountHistoryEntry snapshot when a loan is marked cleared.
+ */
+export function buildClearedLoanHistoryEntry(
+  loan: Loan,
+  accountId: string,
+  amortization: AmortizationResult,
+  clearedDate: string,
+  note?: string
+): AccountHistoryEntry {
+  const nowIso = new Date().toISOString();
+  const safeClearedDate = clearedDate || nowIso.split('T')[0];
+  const monthsElapsed = calculateMonthsElapsed(loan.startDate, safeClearedDate);
+  const rawMonthsSaved = (loan.termMonths || 0) - monthsElapsed;
+  const isEarly = rawMonthsSaved > 0 || amortization.remainingBalance > 0.01;
+  const monthsSaved = Math.max(0, rawMonthsSaved);
+  const clearanceType: 'early' | 'scheduled' = isEarly && monthsSaved > 0 ? 'early' : 'scheduled';
+
+  const snapshot: ClearedLoanSnapshot = {
+    loanId: loan.id,
+    loanName: loan.name,
+    linkedTag: loan.linkedTag,
+    initialPrincipal: loan.initialPrincipal,
+    interestRate: loan.interestRate,
+    termMonths: loan.termMonths,
+    startDate: loan.startDate,
+    clearedDate: safeClearedDate,
+    clearedAt: nowIso,
+    clearanceType,
+    totalPaidRecorded: Math.round(amortization.totalPaid * 100) / 100,
+    principalPaidRecorded: Math.round(amortization.totalPrincipal * 100) / 100,
+    interestPaidRecorded: Math.round(amortization.totalInterest * 100) / 100,
+    remainingBalanceAtClear: Math.round(amortization.remainingBalance * 100) / 100,
+    monthsElapsed,
+    monthsSaved,
+    isReverseEstimated: loan.isReverseEstimated,
+    note: note?.trim() || undefined,
+  };
+
+  return {
+    id: `hist-loan-${loan.id}-${Date.now()}`,
+    accountId,
+    type: 'loan_cleared',
+    title: loan.name,
+    subtitle: clearanceType === 'early'
+      ? `Cleared ${monthsSaved} month${monthsSaved === 1 ? '' : 's'} ahead of schedule`
+      : 'Loan settled in full',
+    amount: loan.initialPrincipal,
+    occurredAt: nowIso,
+    effectiveDate: safeClearedDate,
+    loanSnapshot: snapshot,
+  };
 }

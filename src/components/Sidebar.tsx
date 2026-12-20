@@ -11,8 +11,12 @@ interface SidebarProps {
   subAccounts: SubAccountVault[];
   transactions: Transaction[];
   categoryConfigs: Record<CategoryKey, CategoryConfig>;
+  activePage: 'dashboard' | 'history' | 'subaccount';
+  historyCount: number;
   activeSubAccountId: string | null;
-  onSelectSubAccount: (id: string | null) => void;
+  onNavigateDashboard: () => void;
+  onNavigateHistory: () => void;
+  onSelectSubAccount: (id: string) => void;
   onNewSubAccount: () => void;
 }
 
@@ -34,7 +38,18 @@ function getVaultBalance(vault: SubAccountVault, transactions: Transaction[]): n
   return (vault.initialBalance || 0) + inflow - outflow;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, subAccounts, transactions, activeSubAccountId, onSelectSubAccount, onNewSubAccount }) => {
+export const Sidebar: React.FC<SidebarProps> = ({
+  onOpenSettings,
+  subAccounts,
+  transactions,
+  activePage,
+  historyCount,
+  activeSubAccountId,
+  onNavigateDashboard,
+  onNavigateHistory,
+  onSelectSubAccount,
+  onNewSubAccount,
+}) => {
   const { activeAccount } = useAccounts();
   const { formatCurrency } = useCurrency();
   const mySubAccounts = subAccounts.filter(sv => sv.parentAccountId === activeAccount.id);
@@ -52,11 +67,24 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, subAccounts, t
           </div>
         </div>
         <nav className="nav-menu" style={{ marginTop: '1.25rem' }}>
-          <a className={`nav-item${activeSubAccountId === null ? ' active' : ''}`} href="#"
-            onClick={(e) => { e.preventDefault(); onSelectSubAccount(null); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
-            <span className={`material-symbols-outlined${activeSubAccountId === null ? ' fill' : ''}`}>grid_view</span>
+          <a className={`nav-item${activePage === 'dashboard' ? ' active' : ''}`} href="#"
+            onClick={(e) => { e.preventDefault(); onNavigateDashboard(); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
+            <span className={`material-symbols-outlined${activePage === 'dashboard' ? ' fill' : ''}`}>grid_view</span>
             <span>Dashboard</span>
           </a>
+          <button className={`nav-item${activePage === 'history' ? ' active' : ''}`} type="button"
+            onClick={() => { onNavigateHistory(); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+            style={{ width: '100%', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left', font: 'inherit', justifyContent: 'space-between' }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+              <span className={`material-symbols-outlined${activePage === 'history' ? ' fill' : ''}`}>history</span>
+              <span>Account History</span>
+            </span>
+            {historyCount > 0 && (
+              <span style={{ fontSize: '9.5px', fontWeight: 800, background: 'rgba(16, 185, 129, 0.14)', color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.28)', borderRadius: '99px', padding: '0 6px', lineHeight: '17px' }}>
+                {historyCount}
+              </span>
+            )}
+          </button>
           <button className="nav-item" type="button" onClick={onOpenSettings}
             style={{ width: '100%', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left', font: 'inherit' }}>
             <span className="material-symbols-outlined">tune</span>
@@ -93,7 +121,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenSettings, subAccounts, t
             ) : (
               mySubAccounts.map((sv) => {
                 const balance = getVaultBalance(sv, transactions);
-                const isActive = activeSubAccountId === sv.id;
+                const isActive = activePage === 'subaccount' && activeSubAccountId === sv.id;
                 const goalPct = sv.targetAmount && sv.targetAmount > 0 ? Math.min(100, (balance / sv.targetAmount) * 100) : null;
                 return (
                   <button key={sv.id} type="button" onClick={() => onSelectSubAccount(sv.id)}
