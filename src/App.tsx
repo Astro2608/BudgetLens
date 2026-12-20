@@ -31,6 +31,8 @@ import { DashboardTour } from './components/DashboardTour';
 import { DebtHubSection } from './components/DebtHubSection';
 import { AddLoanModal } from './components/AddLoanModal';
 import { EditTransactionModal } from './components/EditTransactionModal';
+import { SubAccountModal } from './components/SubAccountModal';
+import { SubAccountView } from './components/SubAccountView';
 import { getFileHandle, verifyPermission, writeToFile, saveAppData, getAppData } from './utils/fileSystem';
 import { exportToMarkdown, exportToCSV } from './utils/exportUtils';
 import { CurrencyProvider, useCurrency } from './context/CurrencyContext';
@@ -52,7 +54,7 @@ const LEGACY_STORAGE_KEY_BALANCE = 'BudgetLens_initial_balance';
 const LEGACY_STORAGE_KEY_TXS = 'BudgetLens_transactions';
 
 const AppContent: React.FC = () => {
-  const { activeAccount, isAccountDataLoaded } = useAccounts();
+  const { activeAccount, isAccountDataLoaded, subAccounts, createSubAccount, updateSubAccount, deleteSubAccount } = useAccounts();
   const { formatCurrency, autoDetectCurrency, setCurrencyCode } = useCurrency();
   const [isDataLoaded, setIsDataLoaded] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -67,6 +69,16 @@ const AppContent: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+
+  // Sub-account view routing
+  const [activeSubAccountId, setActiveSubAccountId] = useState<string | null>(null);
+  const [isSubAccountModalOpen, setIsSubAccountModalOpen] = useState(false);
+  const [subAccountModalMode, setSubAccountModalMode] = useState<'create' | 'edit'>('create');
+  const [editingSubAccount, setEditingSubAccount] = useState<import('./types/account').SubAccountVault | null>(null);
+
+  const activeSubAccount = activeSubAccountId
+    ? subAccounts.find(sv => sv.id === activeSubAccountId) || null
+    : null;
 
   // First-run welcome modal — persisted in localStorage so it only shows once
   const [showWelcome, setShowWelcome] = useState<boolean>(
@@ -498,6 +510,12 @@ const AppContent: React.FC = () => {
         totalBalance={summary.totalBalance}
         overallRunwayMonths={summary.overallRunwayMonths}
         onOpenSettings={() => setIsSettingsOpen(true)}
+        subAccounts={subAccounts}
+        transactions={transactions}
+        categoryConfigs={categoryConfigs}
+        activeSubAccountId={activeSubAccountId}
+        onSelectSubAccount={(id) => { setActiveSubAccountId(id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+        onNewSubAccount={() => { setSubAccountModalMode('create'); setEditingSubAccount(null); setIsSubAccountModalOpen(true); }}
       />
 
       {/* Main Wrapper */}
@@ -510,6 +528,19 @@ const AppContent: React.FC = () => {
 
         {/* Workspace Content */}
         <main className="workspace-content">
+          {/* ── Sub-Account Vault View (takes over when a vault is selected) ── */}
+          {activeSubAccount ? (
+            <SubAccountView
+              subAccount={activeSubAccount}
+              transactions={transactions}
+              categoryConfigs={categoryConfigs}
+              onBack={() => setActiveSubAccountId(null)}
+              onEdit={() => { setSubAccountModalMode('edit'); setEditingSubAccount(activeSubAccount); setIsSubAccountModalOpen(true); }}
+              onDelete={async () => { await deleteSubAccount(activeSubAccount.id); setActiveSubAccountId(null); }}
+              onAddTransaction={handleAddTransaction}
+            />
+          ) : (
+            <>
           {/* 1. Hero Section: Total Bank Balance & KPIs */}
           <div className="tour-hero">
             <HeroSection
@@ -605,6 +636,8 @@ const AppContent: React.FC = () => {
               />
             </div>
           </div>
+          </>
+          )}
         </main>
       </div>
 
@@ -634,6 +667,21 @@ const AppContent: React.FC = () => {
         isOpen={isAddLoanModalOpen}
         onClose={() => setIsAddLoanModalOpen(false)}
         onAddLoan={handleAddLoan}
+      />
+
+      {/* Sub-Account Vault Create / Edit Modal */}
+      <SubAccountModal
+        isOpen={isSubAccountModalOpen}
+        mode={subAccountModalMode}
+        subAccount={editingSubAccount}
+        categoryConfigs={categoryConfigs}
+        onClose={() => setIsSubAccountModalOpen(false)}
+        onCreate={async (input) => {
+          await createSubAccount(activeAccount.id, input);
+        }}
+        onUpdate={async (id, input) => {
+          await updateSubAccount(id, input);
+        }}
       />
 
       {/* Settings Modal */}

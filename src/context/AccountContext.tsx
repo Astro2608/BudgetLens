@@ -4,12 +4,16 @@ import {
   CreateAccountInput,
   UpdateAccountInput,
   DEFAULT_PRIMARY_VAULT,
-  DEFAULT_VAULT_ID
+  DEFAULT_VAULT_ID,
+  SubAccountVault,
+  CreateSubAccountInput,
+  UpdateSubAccountInput,
 } from '../types/account';
 import { getAppData, saveAppData } from '../utils/fileSystem';
 
 const STORAGE_KEY_VAULTS = 'budgetlens_vaults_list';
 const STORAGE_KEY_ACTIVE_VAULT = 'budgetlens_active_vault_id';
+const STORAGE_KEY_SUBVAULTS = 'budgetlens_subvaults';
 
 // Legacy keys for migration
 const LEGACY_STORAGE_KEY_TXS = 'budgetlens_transactions';
@@ -29,6 +33,11 @@ interface AccountContextType {
   createAccount: (input: CreateAccountInput) => Promise<AccountVault>;
   updateAccount: (id: string, input: UpdateAccountInput) => Promise<void>;
   deleteAccount: (id: string) => Promise<boolean>;
+  // Sub-account vault management
+  subAccounts: SubAccountVault[];
+  createSubAccount: (parentAccountId: string, input: CreateSubAccountInput) => Promise<SubAccountVault>;
+  updateSubAccount: (id: string, input: UpdateSubAccountInput) => Promise<void>;
+  deleteSubAccount: (id: string) => Promise<boolean>;
 }
 
 const AccountContext = createContext<AccountContextType | undefined>(undefined);
@@ -47,6 +56,9 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
   });
 
   const [isAccountDataLoaded, setIsAccountDataLoaded] = useState(false);
+
+  // Sub-accounts persisted globally across all accounts
+  const [subAccounts, setSubAccounts] = useState<SubAccountVault[]>([]);
 
   // Initialize and migrate on mount
   useEffect(() => {
@@ -101,6 +113,12 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
 
         localStorage.setItem(STORAGE_KEY_VAULTS, JSON.stringify(savedVaults));
         localStorage.setItem(STORAGE_KEY_ACTIVE_VAULT, resolvedActiveId);
+
+        // Load sub-accounts
+        const savedSubVaults = await getAppData(STORAGE_KEY_SUBVAULTS);
+        if (savedSubVaults && Array.isArray(savedSubVaults)) {
+          setSubAccounts(savedSubVaults);
+        }
       } catch (err) {
         console.error('[BudgetLens] Failed to initialize account vaults:', err);
       } finally {
@@ -196,6 +214,65 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
     return true;
   };
 
+  // ---- Sub-Account CRUD ----
+
+  const createSubAccount = async (parentAccountId: string, input: CreateSubAccountInput): Promise<SubAccountVault> => {
+    const newSubVault: SubAccountVault = {
+      id: `subvault-${Date.now()}`,
+      parentAccountId,
+      name: input.name.trim() || 'New Vault',
+      description: input.description?.trim() || '',
+      icon: input.icon || 'savings',
+      color: input.color || '#8b5cf6',
+      targetAmount: input.targetAmount,
+      targetDate: input.targetDate,
+      initialBalance: input.initialBalance || 0,
+      linkRule: {
+        linkedCategory: input.linkRule?.linkedCategory,
+        linkedTags: input.linkRule?.linkedTags || [],
+        matchType: input.linkRule?.matchType || 'any',
+      },
+      createdAt: new Date().toISOString(),
+    };
+
+    const updated = [...subAccounts, newSubVault];
+    setSubAccounts(updated);
+    await saveAppData(STORAGE_KEY_SUBVAULTS, updated);
+    return newSubVault;
+  };
+
+  const updateSubAccount = async (id: string, input: UpdateSubAccountInput): Promise<void> => {
+    const updated = subAccounts.map(sv => {
+      if (sv.id !== id) return sv;
+      return {
+        ...sv,
+        ...(input.name !== undefined ? { name: input.name.trim() || sv.name } : {}),
+        ...(input.description !== undefined ? { description: input.description.trim() } : {}),
+        ...(input.icon !== undefined ? { icon: input.icon } : {}),
+        ...(input.color !== undefined ? { color: input.color } : {}),
+        ...(input.targetAmount !== undefined ? { targetAmount: input.targetAmount } : {}),
+        ...(input.targetDate !== undefined ? { targetDate: input.targetDate } : {}),
+        ...(input.initialBalance !== undefined ? { initialBalance: input.initialBalance } : {}),
+        ...(input.linkRule !== undefined ? {
+          linkRule: {
+            ...sv.linkRule,
+            ...input.linkRule,
+          }
+        } : {}),
+      };
+    });
+
+    setSubAccounts(updated);
+    await saveAppData(STORAGE_KEY_SUBVAULTS, updated);
+  };
+
+  const deleteSubAccount = async (id: string): Promise<boolean> => {
+    const updated = subAccounts.filter(sv => sv.id !== id);
+    setSubAccounts(updated);
+    await saveAppData(STORAGE_KEY_SUBVAULTS, updated);
+    return true;
+  };
+
   const activeAccount = useMemo(() => {
     const found = accounts.find(a => a.id === activeAccountId);
     return found || accounts[0] || DEFAULT_PRIMARY_VAULT;
@@ -211,7 +288,11 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
         switchAccount,
         createAccount,
         updateAccount,
-        deleteAccount
+        deleteAccount,
+        subAccounts,
+        createSubAccount,
+        updateSubAccount,
+        deleteSubAccount,
       }}
     >
       {children}
@@ -226,3 +307,4 @@ export const useAccounts = (): AccountContextType => {
   }
   return context;
 };
+
