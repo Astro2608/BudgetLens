@@ -71,6 +71,7 @@ const AppContent: React.FC = () => {
   const [accountHistory, setAccountHistory] = useState<AccountHistoryEntry[]>([]);
   const [initialBalance, setInitialBalance] = useState<number>(0);
   const [categoryConfigs, setCategoryConfigs] = useState<Record<CategoryKey, CategoryConfig>>(DEFAULT_CATEGORY_CONFIGS);
+  const [pace, setPace] = useState(1);
   const [section, setSection] = useState('');
   const navigate = (destination: string) => {
     setSection(destination);
@@ -572,7 +573,8 @@ const AppContent: React.FC = () => {
             {!section && <>
               <div className="tour-hero">
                 <HeroSection
-                    onPlan={() => navigate('runway-section')}
+                  choice={pace} select={setPace}
+                  onPlan={() => navigate('runway-section')}
                   saveState={saveState}
                   summary={summary}
                   onAdd={() => setIsAddModalOpen(true)}
@@ -613,7 +615,7 @@ const AppContent: React.FC = () => {
                 />
             </>}
             {section === 'runway-section' && <>
-              <RunwayPlan rows={transactions} summary={summary}/>
+              <RunwayPlan key={activeAccount.id} pace={pace} setPace={setPace} rows={transactions} summary={summary}/>
               <RunwaySection
               totalBalance={summary.totalBalance}
               overallMonthlyBurn={summary.overallMonthlyBurn}

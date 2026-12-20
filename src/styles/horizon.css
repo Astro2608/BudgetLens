@@ -169,3 +169,24 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 .weekly button {padding:9px 11px;background:var(--bg-card);border:1px solid var(--border-subtle);font-weight:650;border-radius:10px;cursor:pointer}
 .weekly button:last-child {border-color:transparent;color:var(--text-muted);background:none}
 .weekly button:hover {color:var(--accent);background:var(--lavender)}
+
+.plan-modes,.purchase-panel {grid-column:1/-1}
+.plan-modes button {min-height:40px;flex:1;max-width:200px}
+.purchase-price {justify-content:space-between}
+.plan-settings input.price-slider {
+  width:100%;padding:0;margin:0;accent-color:var(--accent);cursor:pointer;height:26px
+}
+.purchase-view time {white-space:nowrap}
+.purchase-view .time-comparison {
+  background:#24194bbf;border:1px solid #ffffff38;border-radius:16px;
+  padding:16px;font-size:13px;line-height:1.5;max-width:380px;font-variant-numeric:tabular-nums
+}
+.time-comparison>div:first-child {display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.time-comparison span {color:#ffce97}
+.time-track {height:8px;border-radius:6px;margin:14px 0;background:#ffce97;position:relative}
+.time-track div {height:100%;background:#bcb6ff;border-radius:inherit}
+.time-track i {position:absolute;top:-4px;height:16px;width:2px;background:white;box-shadow:0 0 3px #342d72}
+@media(prefers-reduced-motion:no-preference) {
+  .time-track div {transition:width 120ms ease-out}
+  .time-track i {transition:left 180ms ease-out}
+}

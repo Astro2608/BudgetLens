@@ -3,9 +3,12 @@ import { Horizon } from './Horizon';
 import { useState } from 'react';
 import { useCurrency } from '../context/CurrencyContext';
 import type { FinanceSummary } from '../types/finance';
+import { spendingPaces as scenarios } from '../utils/runwayPlan';
 import './hero.css';
 
 interface Props {
+  choice: number;
+  select: (index: number) => void;
   summary: FinanceSummary;
   saveState: 'saving' | 'saved' | 'failed';
   onScrollToImport: () => void;
@@ -13,16 +16,9 @@ interface Props {
   onAdd: () => void;
 }
 
-const scenarios = [
-  { name: 'Spend 15% less', factor: 0.85 },
-  { name: 'Current pace', factor: 1 },
-  { name: 'Spend 25% more', factor: 1.25 },
-];
-
-export function HeroSection({ summary, saveState, onScrollToImport, onAdd, onPlan }: Props) {
+export function HeroSection({ choice, select, summary, saveState, onScrollToImport, onAdd, onPlan }: Props) {
   const { formatCurrency: money, currencyCode } = useCurrency();
   const { totalBalance, totalIncome, totalExpenses, overallMonthlyBurn, daysRecorded } = summary;
-  const [choice, select] = useState(1);
   const [example, showExample] = useState(false);
   const ready = summary.hasMinimumDataForRunway && overallMonthlyBurn > 0;
   const demo = !ready && example;
@@ -57,7 +53,7 @@ export function HeroSection({ summary, saveState, onScrollToImport, onAdd, onPla
       <div className="outlook">
         <Horizon pace={choice}/>
         <h2><Plane size={19}/> {demo ? 'Sample runway' : 'Cash runway'}</h2>
-        {!demo && <button className="plan-link" onClick={onPlan}>What if pay is late? →</button>}
+        {!demo && <button className="plan-link" onClick={onPlan}>Explore scenarios →</button>}
         {ready || demo ? <>
           <div aria-live="polite">
             <strong key={choice}>{months.toFixed(1)} <span>months</span></strong>

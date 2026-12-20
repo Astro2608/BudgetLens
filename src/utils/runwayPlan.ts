@@ -32,3 +32,25 @@ export function nextBills(rows: Transaction[], asOf: string) {
   }
   return bills.sort((a,b) => a.date.localeCompare(b.date));
 }
+
+export const spendingPaces = [
+  { name: 'Spend 15% less', factor: 0.85 },
+  { name: 'Current pace', factor: 1 },
+  { name: 'Spend 25% more', factor: 1.25 },
+];
+
+// Compare whole currency units (cents for most accounts). Round reserve up.
+export function purchaseImpact(balance: number, monthly: number, price: number, months: number, scale: number) {
+  const cash = Math.round(balance * scale);
+  const cost = Math.round(price * scale);
+  const remaining = (cash - cost) / scale;
+  if (!(monthly > 0)) return { remaining, projection: null };
+  const target = Math.ceil(Number((monthly * months * scale).toFixed(8)));
+  const before = Math.max(0, cash / scale) / monthly;
+  const after = Math.max(0, remaining) / monthly;
+  return { remaining, projection: {
+    before, after, daysLost: Math.round((before - after) * 30.4167),
+    limit: Math.max(0, cash - target) / scale,
+    margin: (cash - cost - target) / scale,
+  }};
+}
