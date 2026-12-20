@@ -7,9 +7,9 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { calculateFinanceSummary, formatSGD } from './utils/financeCalculator';
+import { calculateFinanceSummary } from './utils/financeCalculator';
 import { Transaction, CategoryKey, CategoryConfig, Loan, AccountHistoryEntry } from './types/finance';
-import { DEFAULT_CATEGORY_CONFIGS, ensureUniqueCategoryColors, detectCategoryFromTitle } from './config/categoryConfig';
+import { DEFAULT_CATEGORY_CONFIGS, ensureUniqueCategoryColors } from './config/categoryConfig';
 
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
@@ -22,7 +22,6 @@ import { CategoryExpenditureDonut } from './components/CategoryExpenditureDonut'
 import { CSVImportZone } from './components/CSVImportZone';
 import { TransactionLedger } from './components/TransactionLedger';
 import { QuickAddOutflows } from './components/QuickAddOutflows';
-import { PredictiveRunwayWidget } from './components/PredictiveRunwayWidget';
 import { AddTransactionModal } from './components/AddTransactionModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ResetConfirmModal, ExportFormatChoice } from './components/ResetConfirmModal';
@@ -41,9 +40,9 @@ import {
   calculateMonthlyTargetPayment,
   buildClearedLoanHistoryEntry,
 } from './utils/loanAmortization';
-import { getFileHandle, verifyPermission, writeToFile, saveAppData, getAppData } from './utils/fileSystem';
+import { saveBatch, getAppData } from './utils/fileSystem';
 import { exportToMarkdown, exportToCSV } from './utils/exportUtils';
-import { CurrencyProvider, useCurrency } from './context/CurrencyContext';
+import { useCurrency } from './context/CurrencyContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AccountProvider, useAccounts, getScopedKey } from './context/AccountContext';
 import { DEFAULT_VAULT_ID } from './types/account';
@@ -63,12 +62,11 @@ const LEGACY_STORAGE_KEY_TXS = 'BudgetLens_transactions';
 
 const AppContent: React.FC = () => {
   const { activeAccount, isAccountDataLoaded, subAccounts, createSubAccount, updateSubAccount, deleteSubAccount } = useAccounts();
-  const { formatCurrency, autoDetectCurrency, setCurrencyCode } = useCurrency();
+  const { formatCurrency } = useCurrency();
   const [isDataLoaded, setIsDataLoaded] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loans, setLoans] = useState<Loan[]>([]);
   const [accountHistory, setAccountHistory] = useState<AccountHistoryEntry[]>([]);
-  const [historyLoadedForAccount, setHistoryLoadedForAccount] = useState<string | null>(null);
   const [initialBalance, setInitialBalance] = useState<number>(0);
   const [categoryConfigs, setCategoryConfigs] = useState<Record<CategoryKey, CategoryConfig>>(DEFAULT_CATEGORY_CONFIGS);
   const [manualTour, setManualTour] = useState<boolean>(false);
@@ -112,8 +110,9 @@ const AppContent: React.FC = () => {
   };
 
 
-  // File System state (optional background sync)
-  const [rawFileHandle, setRawFileHandle] = useState<FileSystemFileHandle | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [saveState, setSaveState] = useState<'saved' | 'saving' | 'failed'>('saved');
+  const [retry, setRetry] = useState(0);
 
   // 1. Load from IndexedDB whenever activeAccount changes with automatic healing & migration
   useEffect(() => {
@@ -133,25 +132,9 @@ const AppContent: React.FC = () => {
           savedTxs = await getAppData(STORAGE_KEY_TXS) || await getAppData(LEGACY_STORAGE_KEY_TXS);
         }
 
+        if (savedTxs != null && !Array.isArray(savedTxs)) throw new Error('Invalid ledger');
         if (savedTxs && savedTxs.length > 0) {
-          // Auto-heal any transactions if they were corrupted to all General expenses
-          const healedTxs = savedTxs.map((t: Transaction) => {
-            let category = t.category;
-            let type = t.type;
-            if (t.title.toLowerCase().includes('salary') || t.title.toLowerCase().includes('freelance') || t.title.toLowerCase().includes('payout')) {
-              type = 'income';
-              if (category === 'General') category = 'Salary';
-            } else if (category === 'General') {
-              const detected = detectCategoryFromTitle(t.title);
-              if (detected !== 'General') {
-                category = detected;
-              }
-            }
-            return { ...t, category, type };
-          });
-
-          // Retroactively detect and flag recurring transactions across existing records
-          const upgradedTxs = upgradeExistingTransactionsWithRecurring(healedTxs);
+          const upgradedTxs = upgradeExistingTransactionsWithRecurring(savedTxs);
           if (isMounted) setTransactions(upgradedTxs);
         } else {
           if (isMounted) setTransactions([]);
@@ -162,13 +145,14 @@ const AppContent: React.FC = () => {
           savedLoans = await getAppData(STORAGE_KEY_LOANS);
         }
         if (isMounted) {
-          setLoans(savedLoans && Array.isArray(savedLoans) ? savedLoans : []);
+          if (savedLoans != null && !Array.isArray(savedLoans)) throw new Error('Invalid loans');
+          setLoans(savedLoans ?? []);
         }
 
         const savedHistory = await getAppData(historyKey);
         if (isMounted) {
-          setAccountHistory(savedHistory && Array.isArray(savedHistory) ? savedHistory : []);
-          setHistoryLoadedForAccount(activeAccount.id);
+          if (savedHistory != null && !Array.isArray(savedHistory)) throw new Error('Invalid history');
+          setAccountHistory(savedHistory ?? []);
         }
 
         let savedBal = await getAppData(balKey);
@@ -176,7 +160,9 @@ const AppContent: React.FC = () => {
           savedBal = await getAppData(STORAGE_KEY_BALANCE) ?? await getAppData(LEGACY_STORAGE_KEY_BALANCE);
         }
         if (isMounted) {
-          setInitialBalance(savedBal !== undefined && savedBal !== null ? Number(savedBal) : 0);
+          const balance = Number(savedBal ?? 0);
+          if (!Number.isFinite(balance)) throw new Error('Invalid opening balance');
+          setInitialBalance(balance);
         }
 
         let savedConf = await getAppData(confKey);
@@ -201,24 +187,11 @@ const AppContent: React.FC = () => {
           if (isMounted) setCategoryConfigs(DEFAULT_CATEGORY_CONFIGS);
         }
 
-        // Align global currency display to active account's currency
-        if (activeAccount.currency) {
-          setCurrencyCode(activeAccount.currency, false);
-        }
-
-        // Check if user previously connected a raw file handle for background sync
-        const handle = await getFileHandle();
-        if (handle && isMounted) {
-          const hasPerm = await verifyPermission(handle, false);
-          if (hasPerm) {
-            setRawFileHandle(handle);
-          }
-        }
-      } catch (e) {
-        console.error('Failed to load scoped account data from IndexedDB', e);
-        if (isMounted) setTransactions([]);
-      } finally {
-        if (isMounted) setIsDataLoaded(true);
+        if (!isMounted) return;
+        setIsDataLoaded(true);
+      } catch (error) {
+        console.error('Could not open account', error);
+        if (isMounted) setLoadFailed(true);
       }
     };
     loadData();
@@ -227,16 +200,6 @@ const AppContent: React.FC = () => {
       isMounted = false;
     };
   }, [activeAccount.id, isAccountDataLoaded]);
-
-  // Clear transient loan dialogs & cross-account sub-account selection on account switch
-  useEffect(() => {
-    setEditingLoan(null);
-    setClearingLoan(null);
-    setCelebrationEntry(null);
-    setHighlightedHistoryId(null);
-    setActiveSubAccountId(null);
-    setActivePage((prev) => (prev === 'subaccount' ? 'dashboard' : prev));
-  }, [activeAccount.id]);
 
   // Subtle visual feedback toast notification state
   const [toast, setToast] = useState<{
@@ -259,50 +222,31 @@ const AppContent: React.FC = () => {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  // Sync active account data to IndexedDB & raw file automatically
+  // The keyed workspace starts fresh for every account. Opening one never writes it.
+  const hydrated = React.useRef(false);
   useEffect(() => {
-    if (!isDataLoaded || !activeAccount.id) return;
-
-    const txsKey = getScopedKey('txs', activeAccount.id);
-    const loansKey = getScopedKey('loans', activeAccount.id);
-    saveAppData(txsKey, transactions).catch(e => console.error(e));
-    saveAppData(loansKey, loans).catch(e => console.error(e));
-
-    // Auto save to raw MD file if user connected one
-    const saveToRaw = async () => {
-      if (rawFileHandle) {
-        try {
-          const headers = ['| Date | Title | Amount | Type | Category | Source | Note | Recurring |', '| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |'];
-          const rows = transactions.map(t =>
-            `| ${t.date} | ${t.title.replace(/\|/g, '-')} | ${formatSGD(t.amount, false, activeAccount.currency)} | ${t.type} | ${t.category} | ${(t.source || '').replace(/\|/g, '-')} | ${(t.note || '').replace(/\|/g, '-')} | ${t.isRecurring ? 'Yes' : 'No'} |`
-          );
-          const mdContent = `# BudgetLens Export (${activeAccount.name})\n\nGenerated on: ${new Date().toLocaleString()}\n\n${headers.join('\n')}\n${rows.join('\n')}\n`;
-          await writeToFile(rawFileHandle, mdContent);
-        } catch (e) {
-          console.warn("Auto-save to raw file skipped:", e);
-        }
-      }
-    };
-    saveToRaw();
-  }, [transactions, loans, rawFileHandle, isDataLoaded, activeAccount.id, activeAccount.currency, activeAccount.name]);
-
-  useEffect(() => {
-    if (!isDataLoaded || !activeAccount.id) return;
-    const balKey = getScopedKey('bal', activeAccount.id);
-    saveAppData(balKey, initialBalance).catch(e => console.error(e));
-  }, [initialBalance, isDataLoaded, activeAccount.id]);
-
-  useEffect(() => {
-    if (!isDataLoaded || !activeAccount.id) return;
-    const confKey = getScopedKey('conf', activeAccount.id);
-    saveAppData(confKey, categoryConfigs).catch(e => console.error(e));
-  }, [categoryConfigs, isDataLoaded, activeAccount.id]);
-
-  useEffect(() => {
-    if (!isDataLoaded || !activeAccount.id || historyLoadedForAccount !== activeAccount.id) return;
-    const historyKey = getScopedKey('history', activeAccount.id);
-    saveAppData(historyKey, accountHistory).catch(e => console.error(e));
-  }, [accountHistory, isDataLoaded, activeAccount.id, historyLoadedForAccount]);
+    if (!isDataLoaded) return;
+    if (!hydrated.current) {
+      hydrated.current = true;
+      return;
+    }
+    let current = true;
+    const key = (part: string) => getScopedKey(part, activeAccount.id);
+    setSaveState('saving');
+    saveBatch({
+      [key('txs')]: transactions,
+      [key('loans')]: loans,
+      [key('history')]: accountHistory,
+      [key('bal')]: initialBalance,
+      [key('conf')]: categoryConfigs,
+    }).then(() => {
+      if (current) setSaveState('saved');
+    }).catch(error => {
+      console.error('Local save failed', error);
+      if (current) setSaveState('failed');
+    });
+    return () => { current = false; };
+  }, [isDataLoaded, activeAccount.id, transactions, loans, accountHistory, initialBalance, categoryConfigs, retry]);
 
   // Compute live financial summary using dynamic baseline & category configs
   const summary = calculateFinanceSummary(transactions, initialBalance, categoryConfigs);
@@ -312,19 +256,14 @@ const AppContent: React.FC = () => {
       ...newTx,
       id: `tx-${Date.now()}`
     };
-    autoDetectCurrency(`${tx.title} ${tx.note || ''}`);
     setTransactions((prev) => [tx, ...prev]);
     showToast(tx.title, tx.amount, tx.type, String(tx.category));
   };
 
   const handleImportTransactions = (importedTxs: Transaction[]) => {
-    if (importedTxs.length > 0) {
-      const sampleText = importedTxs.map((t) => `${t.title} ${t.source || ''} ${t.note || ''}`).join(' ');
-      autoDetectCurrency(sampleText);
-    }
     setTransactions((prev) => upgradeExistingTransactionsWithRecurring([...importedTxs, ...prev]));
-    const totalAmt = importedTxs.reduce((s, t) => s + t.amount, 0);
-    showToast(`Imported ${importedTxs.length} Transactions`, totalAmt, 'income', 'e-Statement Batch');
+    const net = calculateFinanceSummary(importedTxs).totalBalance;
+    showToast(`Imported ${importedTxs.length} Transactions`, net, net < 0 ? 'expense' : 'income', 'Net change');
   };
 
   const handleAddBatchTransactions = (newTxs: Omit<Transaction, 'id'>[]) => {
@@ -340,7 +279,6 @@ const AppContent: React.FC = () => {
   };
 
   const handleQuickAdd = (title: string, amount: number, category: CategoryKey, tags?: string[]) => {
-    autoDetectCurrency(title);
     const config = categoryConfigs[category];
     const type = config?.type || 'expense';
     const tx: Transaction = {
@@ -366,7 +304,6 @@ const AppContent: React.FC = () => {
   const handleUpdateTransaction = (updatedTx: Transaction) => {
     const updatedList = transactions.map((t) => (t.id === updatedTx.id ? updatedTx : t));
     setTransactions(updatedList);
-    saveAppData(STORAGE_KEY_TXS, updatedList).catch((e) => console.error(e));
     showToast(updatedTx.title, updatedTx.amount, updatedTx.type, `Updated #${updatedTx.category}`);
   };
 
@@ -374,7 +311,6 @@ const AppContent: React.FC = () => {
     const newLoan: Loan = { ...loan, id: Date.now().toString() };
     setLoans((prev) => {
       const updated = [...prev, newLoan];
-      saveAppData(getScopedKey('loans', activeAccount.id), updated).catch(e => console.error(e));
       return updated;
     });
     showToast(newLoan.name, newLoan.initialPrincipal, 'expense', 'Loan Added');
@@ -383,7 +319,6 @@ const AppContent: React.FC = () => {
   const handleUpdateLoan = (updatedLoan: Loan) => {
     setLoans((prev) => {
       const updated = prev.map(l => (l.id === updatedLoan.id ? updatedLoan : l));
-      saveAppData(getScopedKey('loans', activeAccount.id), updated).catch(e => console.error(e));
       return updated;
     });
     showToast(updatedLoan.name, updatedLoan.initialPrincipal, 'income', 'Loan Updated');
@@ -396,13 +331,11 @@ const AppContent: React.FC = () => {
 
     setLoans((prev) => {
       const updated = prev.filter(l => l.id !== loan.id);
-      saveAppData(getScopedKey('loans', activeAccount.id), updated).catch(e => console.error(e));
       return updated;
     });
 
     setAccountHistory((prev) => {
       const updated = [entry, ...prev];
-      saveAppData(getScopedKey('history', activeAccount.id), updated).catch(e => console.error(e));
       return updated;
     });
 
@@ -413,7 +346,6 @@ const AppContent: React.FC = () => {
   const handleDeleteHistoryEntry = (id: string) => {
     setAccountHistory((prev) => {
       const updated = prev.filter(e => e.id !== id);
-      saveAppData(getScopedKey('history', activeAccount.id), updated).catch(e => console.error(e));
       return updated;
     });
   };
@@ -421,7 +353,6 @@ const AppContent: React.FC = () => {
   const handleDeleteLoan = (id: string) => {
     setLoans((prev) => {
       const updated = prev.filter(l => l.id !== id);
-      saveAppData(getScopedKey('loans', activeAccount.id), updated).catch(e => console.error(e));
       return updated;
     });
   };
@@ -444,7 +375,6 @@ const AppContent: React.FC = () => {
       };
     });
     setTransactions(updatedList);
-    saveAppData(getScopedKey('txs', activeAccount.id), updatedList).catch(e => console.error(e));
     showToast(
       `Linked ${transactionIds.length} payment${transactionIds.length > 1 ? 's' : ''} to ${loan.name}`,
       0,
@@ -459,18 +389,6 @@ const AppContent: React.FC = () => {
     setTransactions([]);
     setLoans([]);
     setAccountHistory([]);
-    try {
-      const txsKey = getScopedKey('txs', activeAccount.id);
-      const loansKey = getScopedKey('loans', activeAccount.id);
-      const historyKey = getScopedKey('history', activeAccount.id);
-      const balKey = getScopedKey('bal', activeAccount.id);
-      const confKey = getScopedKey('conf', activeAccount.id);
-      saveAppData(txsKey, []);
-      saveAppData(loansKey, []);
-      saveAppData(historyKey, []);
-      saveAppData(balKey, 0);
-      saveAppData(confKey, DEFAULT_CATEGORY_CONFIGS);
-    } catch (e) { }
   };
 
   const [postResetNotice, setPostResetNotice] = useState<{
@@ -499,18 +417,6 @@ const AppContent: React.FC = () => {
     setInitialBalance(0);
     setCategoryConfigs(DEFAULT_CATEGORY_CONFIGS);
 
-    // Persist clean 0 state into storage
-    const txsKey = getScopedKey('txs', activeAccount.id);
-    const loansKey = getScopedKey('loans', activeAccount.id);
-    const historyKey = getScopedKey('history', activeAccount.id);
-    const balKey = getScopedKey('bal', activeAccount.id);
-    const confKey = getScopedKey('conf', activeAccount.id);
-    saveAppData(txsKey, []).catch(e => console.error(e));
-    saveAppData(loansKey, []).catch(e => console.error(e));
-    saveAppData(historyKey, []).catch(e => console.error(e));
-    saveAppData(balKey, 0).catch(e => console.error(e));
-    saveAppData(confKey, DEFAULT_CATEGORY_CONFIGS).catch(e => console.error(e));
-
     setIsResetModalOpen(false);
 
     // Display saved location directory alert modal
@@ -522,6 +428,7 @@ const AppContent: React.FC = () => {
   };
 
   // Show a themed loading splash while IndexedDB hydrates — prevents blank flash in all browsers
+  if (loadFailed) return <main role="alert">Could not read this account. <button onClick={() => location.reload()}>Retry</button></main>;
   if (!isDataLoaded) {
     return (
       <div style={{
@@ -579,6 +486,11 @@ const AppContent: React.FC = () => {
 
   return (
     <div className="app-layout">
+      {saveState === 'failed' && <div role="alert" className="save-error">
+        Changes are only in memory. Retry before leaving this account.
+        <button onClick={() => setRetry(n => n + 1)}>Retry save</button>
+        <button onClick={() => exportToCSV(transactions)}>Export transactions</button>
+      </div>}
       {/* First-run welcome screen — shown once on fresh install */}
       {showWelcome && (
         <WelcomeScreen
@@ -654,20 +566,20 @@ const AppContent: React.FC = () => {
           {/* 1. Hero Section: Total Bank Balance & KPIs */}
           <div className="tour-hero">
             <HeroSection
-              totalBalance={summary.totalBalance}
-              totalIncome={summary.totalIncome}
-              totalExpenses={summary.totalExpenses}
+              saveState={saveState}
+              summary={summary}
+              onAdd={() => setIsAddModalOpen(true)}
               onScrollToImport={() => setIsImportModalOpen(true)}
             />
           </div>
 
           {/* Quick 1-Liner Direct Entry Bar */}
-          <div className="tour-quick-entry">
+          <details className="tour-quick-entry"><summary>Quick entry</summary>
             <QuickEntryBar
               onAddTransaction={handleAddTransaction}
               categoryConfigs={categoryConfigs}
             />
-          </div>
+          </details>
 
           {/* 2. Inline Category Color Key */}
           <CategoryLegend
@@ -719,11 +631,13 @@ const AppContent: React.FC = () => {
             {/* Right 4-Column Area: Quick Log, Debt & Liabilities, Predictive Runway */}
             <div className="col-span-4" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
               {/* Quick Log */}
+              <details><summary>Repeat by category</summary>
               <QuickAddOutflows
                 onQuickAdd={handleQuickAdd}
                 categoryConfigs={categoryConfigs}
               />
 
+              </details>
               {/* Debt & Liabilities Section */}
               <DebtHubSection
                 loans={loans}
@@ -743,15 +657,6 @@ const AppContent: React.FC = () => {
                 onAddBatchTransactions={handleAddBatchTransactions}
               />
 
-              {/* Predictive Runway Simulation Widget */}
-              <PredictiveRunwayWidget
-                overallMonthlyBurn={summary.overallMonthlyBurn}
-                totalBalance={summary.totalBalance}
-                overallRunwayMonths={summary.overallRunwayMonths}
-                categoryRunways={summary.categoryRunways}
-                hasMinimumData={summary.hasMinimumDataForRunway}
-                daysRecorded={summary.daysRecorded}
-              />
             </div>
           </div>
           </>
@@ -1065,13 +970,16 @@ const AppContent: React.FC = () => {
   );
 };
 
+function Workspace() {
+  const { activeAccount } = useAccounts();
+  return <AppContent key={activeAccount.id} />;
+}
+
 export const App: React.FC = () => (
   <ThemeProvider>
-    <CurrencyProvider>
       <AccountProvider>
-        <AppContent />
+        <Workspace />
       </AccountProvider>
-    </CurrencyProvider>
   </ThemeProvider>
 );
 

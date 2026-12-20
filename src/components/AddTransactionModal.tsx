@@ -18,7 +18,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   categoryConfigs = DEFAULT_CATEGORY_CONFIGS,
   loans = []
 }) => {
-  const { currencyCode, currencyInfo, formatCurrency, autoDetectCurrency } = useCurrency();
+  const { currencyCode, currencyInfo, formatCurrency } = useCurrency();
   const [type, setType] = useState<TransactionType>('expense');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -321,7 +321,6 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               value={title}
               onChange={(e) => {
                 setTitle(e.target.value);
-                autoDetectCurrency(e.target.value);
               }}
               style={{
                 padding: '10px 12px',

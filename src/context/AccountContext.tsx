@@ -9,17 +9,13 @@ import {
   CreateSubAccountInput,
   UpdateSubAccountInput,
 } from '../types/account';
-import { getAppData, saveAppData } from '../utils/fileSystem';
+import { getAppData, saveAppData, saveBatch } from '../utils/fileSystem';
 
 const STORAGE_KEY_VAULTS = 'budgetlens_vaults_list';
 const STORAGE_KEY_ACTIVE_VAULT = 'budgetlens_active_vault_id';
 const STORAGE_KEY_SUBVAULTS = 'budgetlens_subvaults';
 
 // Legacy keys for migration
-const LEGACY_STORAGE_KEY_TXS = 'budgetlens_transactions';
-const LEGACY_STORAGE_KEY_BALANCE = 'budgetlens_initial_balance';
-const LEGACY_STORAGE_KEY_LOANS = 'budgetlens_loans';
-const LEGACY_STORAGE_KEY_CONFIGS = 'budgetlens_category_configs';
 const LEGACY_STORAGE_KEY_CURRENCY = 'budgetlens_currency';
 
 export const getScopedKey = (prefix: string, vaultId: string) => `budgetlens_${prefix}_${vaultId}`;
@@ -60,6 +56,8 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
   // Sub-accounts persisted globally across all accounts
   const [subAccounts, setSubAccounts] = useState<SubAccountVault[]>([]);
 
+  const [failed, setFailed] = useState(false);
+
   // Initialize and migrate on mount
   useEffect(() => {
     const initAccounts = async () => {
@@ -76,27 +74,7 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
             currency: legacyCurrency,
           };
 
-          // Migrate existing transactions, balance, loans, and configs to scoped keys
-          const legacyTxs = await getAppData(LEGACY_STORAGE_KEY_TXS);
-          if (legacyTxs) {
-            await saveAppData(getScopedKey('txs', DEFAULT_VAULT_ID), legacyTxs);
-          }
-
-          const legacyBal = await getAppData(LEGACY_STORAGE_KEY_BALANCE);
-          if (legacyBal !== undefined && legacyBal !== null) {
-            await saveAppData(getScopedKey('bal', DEFAULT_VAULT_ID), legacyBal);
-          }
-
-          const legacyLoans = await getAppData(LEGACY_STORAGE_KEY_LOANS);
-          if (legacyLoans) {
-            await saveAppData(getScopedKey('loans', DEFAULT_VAULT_ID), legacyLoans);
-          }
-
-          const legacyConfigs = await getAppData(LEGACY_STORAGE_KEY_CONFIGS);
-          if (legacyConfigs) {
-            await saveAppData(getScopedKey('conf', DEFAULT_VAULT_ID), legacyConfigs);
-          }
-
+          // AppContent reads legacy values only when the scoped key is missing.
           savedVaults = [primaryVault];
           savedActiveId = DEFAULT_VAULT_ID;
 
@@ -119,10 +97,11 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
         if (savedSubVaults && Array.isArray(savedSubVaults)) {
           setSubAccounts(savedSubVaults);
         }
+        setIsAccountDataLoaded(true);
       } catch (err) {
         console.error('[BudgetLens] Failed to initialize account vaults:', err);
-      } finally {
-        setIsAccountDataLoaded(true);
+        setFailed(true);
+
       }
     };
 
@@ -151,17 +130,15 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
     };
 
     const updated = [...accounts, newVault];
+    await saveBatch({
+      [STORAGE_KEY_VAULTS]: updated,
+      [STORAGE_KEY_ACTIVE_VAULT]: newId,
+      [getScopedKey('bal', newId)]: Number(input.initialBalance) || 0,
+    });
     setAccounts(updated);
+    setActiveAccountId(newId);
     localStorage.setItem(STORAGE_KEY_VAULTS, JSON.stringify(updated));
-    await saveAppData(STORAGE_KEY_VAULTS, updated);
-
-    // If an initial balance was provided, seed it into the scoped key
-    if (input.initialBalance !== undefined) {
-      await saveAppData(getScopedKey('bal', newId), Number(input.initialBalance) || 0);
-    }
-
-    // Switch to newly created account immediately
-    switchAccount(newId);
+    localStorage.setItem(STORAGE_KEY_ACTIVE_VAULT, newId);
     return newVault;
   };
 
@@ -278,6 +255,8 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
     const found = accounts.find(a => a.id === activeAccountId);
     return found || accounts[0] || DEFAULT_PRIMARY_VAULT;
   }, [accounts, activeAccountId]);
+
+  if (failed) return <main role="alert">Could not open local accounts. <button onClick={() => location.reload()}>Retry</button></main>;
 
   return (
     <AccountContext.Provider

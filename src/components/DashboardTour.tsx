@@ -21,24 +21,12 @@ const TOUR_STEPS: TourStep[] = [
   {
     targetSelector: '.tour-hero',
     badge: 'Step 1 of 5 • Money Summary',
-    title: 'Bank Balance & Live Cash Status',
-    description: 'Provides an accurate, real-time summary of your current bank balance and overall cashflow.',
+    title: 'Your cash runway',
+    description: 'Compare spending scenarios without changing your ledger.',
     keyPoints: [
-      {
-        icon: 'account_balance_wallet',
-        title: 'Safe-to-Spend Balance',
-        text: 'The large dollar number displaying your live net balance (Starting Balance + Income - Expenses).'
-      },
-      {
-        icon: 'label',
-        title: 'Surplus / Deficit Text Tag',
-        text: 'Look for the green text pill right next to your dollar balance: it shows "Current Bank Balance (Surplus)" in green, or "Deficit / Negative Balance" in red if spending goes over.'
-      },
-      {
-        icon: 'payments',
-        title: 'Total Money In & Money Out',
-        text: 'Two summary cards below your balance showing total income received vs total expenses paid.'
-      }
+      { icon: 'account_balance_wallet', title: 'Ledger balance', text: 'Opening balance plus income minus expenses. Savings remain included.' },
+      { icon: 'upload_file', title: 'Import a statement', text: 'Review transactions before adding them to this account.' },
+      { icon: 'schedule', title: 'Try a scenario', text: 'Compare how long cash could last without new income. Use sample numbers before importing.' }
     ],
     position: 'bottom'
   },
@@ -174,6 +162,9 @@ export const DashboardTour: React.FC<DashboardTourProps> = ({ manualRun = false,
   }, [isOpen, currentStepIdx]);
 
   useEffect(() => {
+    const entry = document.querySelector('.tour-quick-entry');
+    const opened = isOpen && currentStepIdx === 1 && entry instanceof HTMLDetailsElement && !entry.open;
+    if (opened) entry.open = true;
     updateRect();
     const handleResize = () => updateRect();
     const handleScroll = () => {
@@ -187,6 +178,7 @@ export const DashboardTour: React.FC<DashboardTourProps> = ({ manualRun = false,
     window.addEventListener('resize', handleResize);
     window.addEventListener('scroll', handleScroll, true);
     return () => {
+      if (opened) entry.open = false;
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('scroll', handleScroll, true);
     };

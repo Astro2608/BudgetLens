@@ -69,7 +69,7 @@ export const RunwaySection: React.FC<RunwaySectionProps> = ({
                     border: '1px solid #fde68a'
                   }}
                 >
-                  Requires ≥ 1 Month Data ({daysRecorded}/30 Days)
+                  Needs 30 days and expenses
                 </span>
               )}
               <SectionInfoButton
@@ -120,10 +120,10 @@ export const RunwaySection: React.FC<RunwaySectionProps> = ({
           </span>
           <div>
             <h4 style={{ fontSize: '13px', fontWeight: 800, color: '#f59e0b', margin: 0 }}>
-              Feature requires minimum 1 month (30 days) of transaction data to be helpful
+              Add expenses and at least 30 days of activity
             </h4>
             <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px', lineHeight: 1.4 }}>
-              Your ledger currently spans <strong>{daysRecorded} day(s)</strong>. To calculate statistically sound monthly burn rates and avoid skewed projections, longevity forecasts will automatically unlock once at least 30 days of data is recorded.
+              Your ledger currently spans <strong>{daysRecorded} day(s)</strong>. Include all regular costs for a more useful estimate.
             </p>
             <p style={{ fontSize: '11px', color: 'var(--text-subtle)', marginTop: '6px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
               <Lightbulb size={12} />

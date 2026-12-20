@@ -86,14 +86,14 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onDismiss, onStart
           }}>
             <div style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#10b981', animation: 'shimmer 2s infinite' }} />
             <span style={{ color: '#10b981', fontSize: '11px', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase' }}>
-              Simple & Private Money Tracker
+              Private cash runway planner
             </span>
           </div>
           <h2 style={{ color: '#ffffff', fontSize: '26px', fontWeight: 800, margin: '0 0 6px', letterSpacing: '-0.02em' }}>
             Welcome to BudgetLens
           </h2>
           <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: '13.5px', margin: 0, lineHeight: 1.5 }}>
-            See your cash flow clearly, track daily expenses in seconds, and know how far your money takes you.
+            See how long your cash could last between paychecks or projects.
           </p>
         </div>
 
@@ -104,14 +104,14 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onDismiss, onStart
               {
                 icon: 'lock',
                 color: '#10b981',
-                title: '100% Private & Offline',
-                desc: 'All your finances stay locked on your device. No bank login or server storage.'
+                title: 'Stored in this browser',
+                desc: 'No bank login required. Export your records before clearing browser data.'
               },
               {
                 icon: 'bolt',
                 color: '#3b82f6',
-                title: '3-Second Quick Logging',
-                desc: 'Type the price, remark, category, and hit Enter. Fast and effortless.'
+                title: 'Try a scenario',
+                desc: 'Compare spending levels with sample numbers before entering anything.'
               },
               {
                 icon: 'upload_file',

@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Transaction, CategoryKey, CategoryConfig } from '../types/finance';
 import { parseBankCSV, CSVParseResult } from '../utils/csvParser';
@@ -11,15 +12,7 @@ import { SectionInfoButton } from './SectionInfoButton';
 import { detectRecurringTransactions } from '../utils/recurringDetector';
 import { ColumnMapperModal } from './ColumnMapperModal';
 import { parseCleanFinancialAmount, normalizeDateUniversal } from '../utils/bankTemplates';
-import { LocalAIInstallerModal } from './LocalAIInstallerModal';
 import {
-  parsePdfWithLocalAi,
-  checkOllamaStatus,
-  saveLocalAiConfig
-} from '../utils/localAiService';
-import {
-  Sparkles,
-  Zap,
   Calendar,
   Calculator,
   Plane,
@@ -46,14 +39,14 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
   onClose
 }) => {
   const { activeAccount } = useAccounts();
-  const { formatCurrency, autoDetectCurrency } = useCurrency();
+  const { formatCurrency } = useCurrency();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [parseResult, setParseResult] = useState<CSVParseResult | null>(null);
   const [modalTransactions, setModalTransactions] = useState<Transaction[]>([]);
-  const [filterType, setFilterType] = useState<'all' | 'income' | 'expense' | 'recurring' | 'duplicate'>('all');
+  const [filterType, setFilterType] = useState<'all' | 'income' | 'expense' | 'recurring' | 'duplicate' | 'review'>('all');
   const [confirmDuplicatesModal, setConfirmDuplicatesModal] = useState(false);
   const [showVerifyConfirmModal, setShowVerifyConfirmModal] = useState(false);
   const [freeformText, setFreeformText] = useState('');
@@ -64,27 +57,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
   const [editingDateId, setEditingDateId] = useState<string | null>(null);
   const [editingDateValue, setEditingDateValue] = useState<string>('');
   const [isColumnMapperOpen, setIsColumnMapperOpen] = useState(false);
-  const [parserMode, setParserMode] = useState<'standard' | 'local_ai'>('standard');
-  const [isLocalAiModalOpen, setIsLocalAiModalOpen] = useState(false);
-  const [localAiReady, setLocalAiReady] = useState(false);
-  const [localAiModel, setLocalAiModel] = useState('gemma4:e4b');
-  const [aiProgressMessage, setAiProgressMessage] = useState<string | null>(null);
-
   const [localCatConfigs, setLocalCatConfigs] = useState<Record<CategoryKey, CategoryConfig>>(categoryConfigs);
-
-  useEffect(() => {
-    fetch('/api/local-ai/status')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.isRunning) {
-          setLocalAiReady(true);
-          if (data.recommendedModel) {
-            setLocalAiModel(data.recommendedModel);
-          }
-        }
-      })
-      .catch(() => {});
-  }, []);
 
   useEffect(() => {
     if (categoryConfigs && Object.keys(categoryConfigs).length > 0) {
@@ -127,25 +100,11 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
 
     setIsParsing(true);
     setErrorMsg(null);
-    setAiProgressMessage(null);
 
     try {
       let result: CSVParseResult;
       if (isPDF) {
-        if (parserMode === 'local_ai') {
-          const status = await checkOllamaStatus();
-          if (!status.isConnected) {
-            setIsLocalAiModalOpen(true);
-            setIsParsing(false);
-            return;
-          }
-          result = await parsePdfWithLocalAi(file, {
-            modelName: localAiModel,
-            onProgress: (msg) => setAiProgressMessage(msg)
-          });
-        } else {
-          result = await parseBankPDF(file);
-        }
+        result = await parseBankPDF(file);
       } else if (isMD) {
         result = await parseMarkdownTable(file);
       } else {
@@ -161,15 +120,10 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
       setConfirmDuplicatesModal(false);
       setShowVerifyConfirmModal(false);
 
-      if (detected && detected.length > 0) {
-        const sampleText = detected.map((t) => `${t.title} ${t.source || ''} ${t.note || ''}`).join(' ');
-        autoDetectCurrency(sampleText);
-      }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to parse file. Please verify it is a valid PDF, CSV, or Markdown table.');
     } finally {
       setIsParsing(false);
-      setAiProgressMessage(null);
     }
   };
 
@@ -417,7 +371,12 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
   const recurringCount = modalTransactions.filter((t) => t.isRecurring).length;
   const discrepancyCount = modalTransactions.filter((t) => t.balanceMismatch).length;
 
+  const needsReview = (tx: Transaction) =>
+    tx.balanceMismatch || duplicateIds.has(tx.id) || !activeConfigs[tx.category] || tx.category === 'General';
+  const reviewCount = modalTransactions.filter(needsReview).length;
+
   const filteredModalTransactions = modalTransactions.filter((t) => {
+    if (filterType === 'review') return needsReview(t);
     if (filterType === 'income') return t.type === 'income';
     if (filterType === 'expense') return t.type === 'expense';
     if (filterType === 'recurring') return Boolean(t.isRecurring);
@@ -450,6 +409,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
     const lower = name.toLowerCase();
     if (lower.endsWith('.pdf')) return { label: 'PDF', bg: '#fee2e2', color: '#ef4444', border: '#fecdd3' };
     if (lower.endsWith('.md') || lower.endsWith('.markdown')) return { label: 'MD Table', bg: '#f3e8ff', color: '#9333ea', border: '#e9d5ff' };
+    if (lower.includes('freeform')) return { label: 'Notes', bg: '#ecfdf5', color: '#047857', border: '#a7f3d0' };
     return { label: 'CSV', bg: '#ecfdf5', color: '#10b981', border: '#a7f3d0' };
   };
 
@@ -599,112 +559,6 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
         )}
       </div>
 
-      {/* Parsing Engine Selector */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '0.5rem',
-          padding: '8px 12px',
-          backgroundColor: 'var(--bg-subtle, #f8fafc)',
-          borderRadius: 'var(--radius-lg, 12px)',
-          border: '1px solid var(--border-subtle, #e2e8f0)'
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-muted, #64748b)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-            Engine:
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              setParserMode('standard');
-              saveLocalAiConfig({ enabled: false });
-            }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '5px',
-              padding: '5px 12px',
-              borderRadius: '8px',
-              border: parserMode === 'standard' ? '1px solid var(--color-primary, #0d9488)' : '1px solid transparent',
-              backgroundColor: parserMode === 'standard' ? 'var(--color-primary-light, #f0fdfa)' : 'transparent',
-              color: parserMode === 'standard' ? 'var(--color-primary, #0d9488)' : 'var(--text-muted, #64748b)',
-              fontSize: '12px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>bolt</span>
-            Standard (Built-in)
-          </button>
-
-          <button
-            type="button"
-            disabled={true}
-            title="Local AI parsing is currently in development and coming soon."
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '5px 12px',
-              borderRadius: '8px',
-              border: '1px solid var(--border-subtle, #e2e8f0)',
-              backgroundColor: 'var(--bg-subtle, #f1f5f9)',
-              color: 'var(--text-muted, #94a3b8)',
-              fontSize: '12px',
-              fontWeight: 600,
-              cursor: 'not-allowed',
-              opacity: 0.75,
-              transition: 'all 0.15s ease'
-            }}
-          >
-            <Sparkles size={14} style={{ color: parserMode === 'local_ai' ? '#4f46e5' : 'inherit' }} />
-            <span>Local AI Assistant (100% Private)</span>
-          </button>
-        </div>
-
-        {/* AI Status Badge & Config Modal Trigger */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <button
-            type="button"
-            onClick={() => setIsLocalAiModalOpen(true)}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '4px 10px',
-              borderRadius: '8px',
-              border: '1px solid var(--border-subtle, #cbd5e1)',
-              backgroundColor: '#fff',
-              fontSize: '11px',
-              fontWeight: 700,
-              color: 'var(--text-main, #334155)',
-              cursor: 'pointer',
-              boxShadow: 'var(--shadow-xs)'
-            }}
-            title="Configure Local AI Engine & Vision Models"
-          >
-            <span
-              style={{
-                fontSize: '9px',
-                fontWeight: 800,
-                padding: '1px 6px',
-                borderRadius: '999px',
-                backgroundColor: localAiReady ? '#10b981' : '#f59e0b'
-              }}
-            />
-            <span>{localAiReady ? `Ollama Ready (${localAiModel})` : '1-Click Setup AI'}</span>
-            <span className="material-symbols-outlined" style={{ fontSize: '15px', color: '#64748b' }}>
-              settings
-            </span>
-          </button>
-        </div>
-      </div>
-
       {/* Drag and Drop Zone */}
       <div
         onClick={() => fileInputRef.current?.click()}
@@ -712,8 +566,8 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         style={{
-          border: isDragging ? '2px dashed var(--color-primary)' : parserMode === 'local_ai' ? '2px dashed #a5b4fc' : '2px dashed #99f6e4',
-          backgroundColor: isDragging ? 'rgba(204, 251, 241, 0.6)' : parserMode === 'local_ai' ? 'rgba(238, 242, 255, 0.45)' : 'rgba(240, 253, 250, 0.5)',
+          border: isDragging ? '2px dashed var(--color-primary)' : '2px dashed #99f6e4',
+          backgroundColor: isDragging ? 'rgba(204, 251, 241, 0.6)' : 'rgba(240, 253, 250, 0.5)',
           borderRadius: 'var(--radius-xl)',
           padding: '1.5rem',
           display: 'flex',
@@ -731,43 +585,32 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
             width: '44px',
             height: '44px',
             borderRadius: '9999px',
-            backgroundColor: parserMode === 'local_ai' ? 'rgba(99, 102, 241, 0.15)' : 'var(--color-primary-light)',
-            color: parserMode === 'local_ai' ? '#4f46e5' : 'var(--color-primary)',
+            backgroundColor: 'var(--color-primary-light)',
+            color: 'var(--color-primary)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             boxShadow: 'var(--shadow-xs)'
           }}
         >
-          {parserMode === 'local_ai' ? (
-            <Sparkles size={22} style={{ color: '#4f46e5' }} />
-          ) : (
-            <span className="material-symbols-outlined" style={{ fontSize: '24px' }}>
+          <span className="material-symbols-outlined" style={{ fontSize: '24px' }}>
               {isParsing ? 'sync' : 'upload_file'}
             </span>
-          )}
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-main)' }}>
             {isParsing ? (
-              aiProgressMessage || 'Extracting transactions from file (100% Offline)...'
+              'Extracting transactions from file (100% Offline)...'
             ) : (
               <>
                 Drop your bank <strong>PDF, CSV statement, or Obsidian Markdown (.md) table</strong> here, or{' '}
-                <span style={{ color: parserMode === 'local_ai' ? '#4f46e5' : 'var(--color-primary-hover)', textDecoration: 'underline' }}>browse files</span>
+                <span style={{ color: 'var(--color-primary-hover)', textDecoration: 'underline' }}>browse files</span>
               </>
             )}
           </span>
           <span style={{ fontSize: '11px', color: 'var(--text-subtle)', marginTop: '3px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
-            {parserMode === 'local_ai' ? (
-              <>
-                <Zap size={12} style={{ color: '#4f46e5' }} />
-                <span>Local Vision AI ({localAiModel}): High-precision visual extraction for complex statements</span>
-              </>
-            ) : (
-              'Supports: DBS, POSB, OCBC, UOB, HSBC, Citibank e-Statements & Markdown Budget Tables'
-            )}
+            Supports: DBS, POSB, OCBC, UOB, HSBC, Citibank e-Statements & Markdown Budget Tables
           </span>
         </div>
       </div>
@@ -1012,6 +855,8 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
         </p>
       </div>
 
+      {parseResult && createPortal(
+        <div className="import-dialogs">
       {/* Batch Review Modal */}
       {parseResult && (
         <div
@@ -1020,7 +865,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
             inset: 0,
             backgroundColor: 'rgba(15, 23, 42, 0.65)',
             backdropFilter: 'blur(4px)',
-            zIndex: 140,
+            zIndex: 1100,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -1040,14 +885,13 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
               backgroundColor: '#ffffff',
               borderRadius: 'var(--radius-2xl)',
               width: '100%',
-              maxWidth: '980px',
-              height: '88vh',
-              maxHeight: '820px',
-              minHeight: '450px',
+              maxWidth: '1160px',
+              height: 'min(88dvh, 720px)',
+              maxHeight: 'calc(100dvh - 40px)',
+              overflowY: 'auto',
               display: 'flex',
               flexDirection: 'column',
               boxShadow: 'var(--shadow-xl)',
-              overflow: 'hidden',
               position: 'relative'
             }}
           >
@@ -1346,7 +1190,12 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                 flexShrink: 0
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                <button type="button" className={filterType === 'review' ? 'btn-primary' : 'btn-secondary'}
+                  aria-pressed={filterType === 'review'} onClick={() => setFilterType('review')}
+                  title="Possible duplicates, balance differences and general or unknown categories. Import includes all retained rows.">
+                  Review ({reviewCount})
+                </button>
                 <button
                   type="button"
                   onClick={() => setFilterType('all')}
@@ -1438,7 +1287,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
 
               <span style={{ fontSize: '11px', color: '#64748b', display: 'flex', alignItems: 'center', gap: '4px' }}>
                 <span className="material-symbols-outlined" style={{ fontSize: '14px', color: '#0284c7' }}>info</span>
-                Double-click any <strong>Title</strong>, <strong>Amount</strong>, or <strong>Date</strong> to edit inline. Click <strong>[Recurring]</strong> or <strong>[+ Income]</strong> to toggle.
+                Filters change the view only. Import includes every retained row.
               </span>
             </div>
 
@@ -1447,7 +1296,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
               style={{
                 padding: '0.75rem 1.5rem',
                 flex: 1,
-                minHeight: 0,
+                minHeight: '150px',
                 display: 'flex',
                 flexDirection: 'column',
                 overflow: 'hidden'
@@ -2126,7 +1975,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
             inset: 0,
             backgroundColor: 'rgba(15, 23, 42, 0.75)',
             backdropFilter: 'blur(6px)',
-            zIndex: 160,
+            zIndex: 1200,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -2138,6 +1987,8 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
               backgroundColor: '#ffffff',
               borderRadius: 'var(--radius-xl)',
               maxWidth: '520px',
+              maxHeight: '90dvh',
+              overflowY: 'auto',
               width: '100%',
               padding: '1.75rem',
               boxShadow: 'var(--shadow-xl)',
@@ -2263,16 +2114,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
           }}
         />
       )}
-
-      {/* Private Local AI Setup & Model Installer Modal */}
-      <LocalAIInstallerModal
-        isOpen={isLocalAiModalOpen}
-        onClose={() => setIsLocalAiModalOpen(false)}
-        onActivated={(modelName) => {
-          setLocalAiModel(modelName);
-          setParserMode('local_ai');
-        }}
-      />
+        </div>, document.body)}
     </div>
   );
 };

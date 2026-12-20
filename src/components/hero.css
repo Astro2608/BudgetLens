@@ -1,0 +1,32 @@
+.overview {
+  display:grid;
+  grid-template-columns:1fr 1.12fr;
+  background:var(--bg-card);
+  border:1px solid var(--border-card);
+  border-radius:16px;
+  overflow:hidden;
+  box-shadow:var(--shadow-sm);
+}
+.overview > div { padding:clamp(20px,2vw,36px); display:grid; gap:12px; min-width:0; align-content:center; overflow-wrap:anywhere }
+.overview small { font-weight:700; color:var(--text-muted); font-size:12px }
+.overview h2 { font-size:16px }
+.overview h1,.outlook strong { font-size:clamp(28px,3vw,42px); letter-spacing:-.04em; line-height:1.12 }
+.overview p,.totals { color:var(--text-muted); font-size:13px; line-height:1.6 }
+.totals,.cash-actions,.scenarios { display:flex; gap:10px; flex-wrap:wrap }
+.totals span { flex:1; min-width:100px }
+.totals strong { display:block; font-size:17px; color:var(--text-main) }
+.cash-actions .btn-primary { background:#07695e }
+.outlook { background:radial-gradient(ellipse at 100% 0%,#14665e,transparent 75%),#092d33; color:white }
+.outlook small { color:#8af2ce; text-transform:uppercase; letter-spacing:.1em }
+.outlook h2 { font-size:21px; max-width:34ch }
+.outlook p { color:#d0e9e6; margin-top:5px }
+.runway-track { margin:14px 0 8px; height:8px; border-radius:6px; background:#ffffff30 }
+.runway-track div { background:#77eac2; height:100%; border-radius:inherit }
+@media(prefers-reduced-motion:no-preference){.runway-track div { transition:width .25s ease }}
+.outlook button,.save-error button { border:1px solid #ffffff65; border-radius:8px; padding:10px; background:transparent; color:white; font:inherit; font-size:12px; font-weight:700; cursor:pointer }
+.outlook button:hover { border-color:white }
+.outlook button[aria-pressed=true],.outlook .sample { background:#a1f5d7; color:#073930 }
+.sample { justify-self:start }
+.workspace-content summary { cursor:pointer; color:var(--text-muted); font-size:14px; font-weight:700; padding:10px 0 }
+.save-error { position:fixed; inset:auto 0 0; background:#832f20; color:white; z-index:100000; padding:14px; display:flex; gap:12px; align-items:center; flex-wrap:wrap }
+@media(max-width:1100px){.overview{grid-template-columns:1fr}}

@@ -31,17 +31,28 @@ export const saveFileHandle = async (handle: FileSystemFileHandle): Promise<void
   });
 };
 
-// Generic save data to IndexedDB
-export const saveAppData = async (key: string, data: any): Promise<void> => {
+// Resolve only after IndexedDB commits every key in this change.
+export async function saveBatch(entries: Record<string, unknown>): Promise<void> {
   const db = await initDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction([APP_DATA_STORE], 'readwrite');
-    const store = transaction.objectStore(APP_DATA_STORE);
-    const request = store.put(data, key);
-    request.onsuccess = () => resolve();
-    request.onerror = (event: any) => reject(event.target.error);
-  });
-};
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(APP_DATA_STORE, 'readwrite');
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error ?? new Error('Save cancelled'));
+      try {
+        const store = tx.objectStore(APP_DATA_STORE);
+        for (const [key, value] of Object.entries(entries)) store.put(value, key);
+      } catch (error) {
+        tx.abort();
+        reject(error);
+      }
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export const saveAppData = (key: string, data: unknown) => saveBatch({ [key]: data });
 
 // Generic get data from IndexedDB
 export const getAppData = async (key: string): Promise<any> => {
@@ -50,6 +61,7 @@ export const getAppData = async (key: string): Promise<any> => {
     const transaction = db.transaction([APP_DATA_STORE], 'readonly');
     const store = transaction.objectStore(APP_DATA_STORE);
     const request = store.get(key);
+    db.close();
     request.onsuccess = (event: any) => resolve(event.target.result);
     request.onerror = (event: any) => reject(event.target.error);
   });

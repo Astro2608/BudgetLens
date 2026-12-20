@@ -1,5 +1,5 @@
-import { Transaction, FinanceSummary, CategoryRunway, CategoryKey, TimeframeFilter, ChartBucket, CategoryConfig } from '../types/finance';
-import { DEFAULT_CATEGORY_CONFIGS, getCategoryConfig } from '../config/categoryConfig';
+import type { Transaction, FinanceSummary, CategoryRunway, CategoryKey, TimeframeFilter, ChartBucket, CategoryConfig } from '../types/finance';
+import { DEFAULT_CATEGORY_CONFIGS, getCategoryConfig } from '../config/categoryConfig.ts';
 
 export function calculateFinanceSummary(
   transactions: Transaction[],
@@ -36,6 +36,7 @@ export function calculateFinanceSummary(
     (tx) => tx.type === 'expense' && tx.category !== 'Savings'
   );
 
+  let lastRecordedDate: string | null = null;
   let daysRecorded = 0;
   let hasMinimumDataForRunway = false;
   let monthsSpan = 1;
@@ -44,6 +45,7 @@ export function calculateFinanceSummary(
     const timestamps = transactions.map((tx) => new Date(tx.date).getTime());
     const minTime = Math.min(...timestamps);
     const maxTime = Math.max(...timestamps);
+    if (Number.isFinite(maxTime)) lastRecordedDate = new Date(maxTime).toISOString().slice(0, 10);
     const spanDays = Math.round((maxTime - minTime) / (1000 * 60 * 60 * 24)) + 1;
     daysRecorded = spanDays;
     hasMinimumDataForRunway = spanDays >= 30;
@@ -69,28 +71,20 @@ export function calculateFinanceSummary(
       label: catConfig.label,
       color: catConfig.color,
       icon: catConfig.icon,
-      monthlyBurn: Math.round(monthlyBurn),
+      monthlyBurn,
       remainingMonths: Number(remainingMonths.toFixed(1)),
       percentageOfSpend: Math.round(percentageOfSpend)
     };
   });
 
   // Total monthly expense burn
-  const overallMonthlyBurn = categoryRunways.reduce((sum, c) => sum + c.monthlyBurn, 0);
-  let overallRunwayMonths = 0;
-  if (totalBalance > 0) {
-    if (overallMonthlyBurn > 0) {
-      overallRunwayMonths = Number((totalBalance / overallMonthlyBurn).toFixed(1));
-    } else {
-      overallRunwayMonths = 999;
-    }
-  } else {
-    overallRunwayMonths = 0;
-  }
+  const overallMonthlyBurn = totalExpenses / monthsSpan;
+  hasMinimumDataForRunway = hasMinimumDataForRunway && overallMonthlyBurn > 0;
+  const overallRunwayMonths = hasMinimumDataForRunway && totalBalance > 0
+    ? Number((totalBalance / overallMonthlyBurn).toFixed(1))
+    : 0;
 
-  const safeWeeklySpend = overallMonthlyBurn > 0 
-    ? Math.round(overallMonthlyBurn / 4.33) 
-    : Math.round(totalBalance * 0.05);
+  const averageWeeklySpend = overallMonthlyBurn / 4.345;
 
   return {
     initialBalance,
@@ -100,14 +94,15 @@ export function calculateFinanceSummary(
     totalBalance,
     overallMonthlyBurn,
     overallRunwayMonths,
-    safeWeeklySpend,
+    averageWeeklySpend,
     categoryRunways,
     hasMinimumDataForRunway,
-    daysRecorded
+    daysRecorded,
+    lastRecordedDate
   };
 }
 
-import { formatCurrency as formatCurrencyUtil, DEFAULT_CURRENCY_CODE } from '../config/currencyConfig';
+import { formatCurrency as formatCurrencyUtil, DEFAULT_CURRENCY_CODE } from '../config/currencyConfig.ts';
 
 export function formatSGD(amount: number, forceSign: boolean = false, currencyCode: string = DEFAULT_CURRENCY_CODE): string {
   return formatCurrencyUtil(amount, currencyCode, forceSign);
@@ -167,7 +162,7 @@ export function generateChartBuckets(
           const existing = bucket.inflowCategories.find((c) => c.category === tx.category);
           if (existing) existing.amount += amt;
           else bucket.inflowCategories.push({ category: tx.category, amount: amt, color: catConfig.color });
-        } else if (tx.type === 'expense' || tx.type === 'savings' || tx.category === 'Savings') {
+        } else if (tx.type === 'expense' && tx.category !== 'Savings') {
           bucket.totalOutflow += amt;
           const existing = bucket.outflowCategories.find((c) => c.category === tx.category);
           if (existing) existing.amount += amt;
@@ -213,7 +208,7 @@ export function generateChartBuckets(
           const existing = bucket.inflowCategories.find((c) => c.category === tx.category);
           if (existing) existing.amount += amt;
           else bucket.inflowCategories.push({ category: tx.category, amount: amt, color: catConfig.color });
-        } else if (tx.type === 'expense' || tx.type === 'savings' || tx.category === 'Savings') {
+        } else if (tx.type === 'expense' && tx.category !== 'Savings') {
           bucket.totalOutflow += amt;
           const existing = bucket.outflowCategories.find((c) => c.category === tx.category);
           if (existing) existing.amount += amt;
@@ -258,7 +253,7 @@ export function generateChartBuckets(
           const existing = bucket.inflowCategories.find((c) => c.category === tx.category);
           if (existing) existing.amount += amt;
           else bucket.inflowCategories.push({ category: tx.category, amount: amt, color: catConfig.color });
-        } else if (tx.type === 'expense' || tx.type === 'savings' || tx.category === 'Savings') {
+        } else if (tx.type === 'expense' && tx.category !== 'Savings') {
           bucket.totalOutflow += amt;
           const existing = bucket.outflowCategories.find((c) => c.category === tx.category);
           if (existing) existing.amount += amt;
@@ -298,7 +293,7 @@ export function generateChartBuckets(
           const existing = bucket.inflowCategories.find((c) => c.category === tx.category);
           if (existing) existing.amount += amt;
           else bucket.inflowCategories.push({ category: tx.category, amount: amt, color: catConfig.color });
-        } else if (tx.type === 'expense' || tx.type === 'savings' || tx.category === 'Savings') {
+        } else if (tx.type === 'expense' && tx.category !== 'Savings') {
           bucket.totalOutflow += amt;
           const existing = bucket.outflowCategories.find((c) => c.category === tx.category);
           if (existing) existing.amount += amt;

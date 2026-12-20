@@ -48,10 +48,11 @@ export interface FinanceSummary {
   totalBalance: number;
   overallMonthlyBurn: number;
   overallRunwayMonths: number;
-  safeWeeklySpend: number;
+  averageWeeklySpend: number;
   categoryRunways: CategoryRunway[];
   hasMinimumDataForRunway: boolean;
   daysRecorded: number;
+  lastRecordedDate: string | null;
 }
 
 export type TimeframeFilter = '1M' | '3M' | '1Y' | 'ALL';

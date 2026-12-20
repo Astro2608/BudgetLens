@@ -1,9 +1,9 @@
-// BudgetLens Service Worker — v5 Smart Auto-Discovery Cache
+// BudgetLens Service Worker — v6 Smart Auto-Discovery Cache
 // ─────────────────────────────────────────────────────────────────────────────
 // Automatically parses index.html on install to find and pre-cache all compiled
 // Vite JS & CSS bundle assets upfront so the PWA is 100% functional offline.
 
-const CACHE_NAME = 'budgetlens-v5';
+const CACHE_NAME = 'budgetlens-v6';
 
 const SHELL_ASSETS = [
   '/',
@@ -54,7 +54,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((k) => k !== CACHE_NAME)
+          .filter((k) => k.startsWith('budgetlens-') && k !== CACHE_NAME)
           .map((k) => {
             console.log('[BudgetLens SW] Deleting old cache:', k);
             return caches.delete(k);
@@ -72,7 +72,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
 
   // Only handle GET requests from our own origin
-  if (request.method !== 'GET' || url.origin !== location.origin) return;
+  if (request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
 
   const isNavigation = request.mode === 'navigate';
 
@@ -109,17 +109,6 @@ self.addEventListener('fetch', (event) => {
         if (isNavigation) {
           const fallbackHtml = (await cache.match('/index.html')) || (await cache.match('/'));
           if (fallbackHtml) return fallbackHtml;
-        }
-
-        // JS/CSS fallback: if exact asset missing, find any cached .js or .css asset
-        if (url.pathname.endsWith('.js') || url.pathname.endsWith('.css')) {
-          const keys = await cache.keys();
-          const ext = url.pathname.endsWith('.js') ? '.js' : '.css';
-          const matchedKey = keys.find((req) => new URL(req.url).pathname.endsWith(ext));
-          if (matchedKey) {
-            const fallbackAsset = await cache.match(matchedKey);
-            if (fallbackAsset) return fallbackAsset;
-          }
         }
 
         return new Response('Offline - Asset unavailable', {

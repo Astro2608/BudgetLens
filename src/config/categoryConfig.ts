@@ -1,4 +1,4 @@
-import { CategoryConfig, CategoryKey } from '../types/finance';
+import type { CategoryConfig, CategoryKey } from '../types/finance';
 
 export const DEFAULT_CATEGORY_CONFIGS: Record<CategoryKey, CategoryConfig> = {
   General: {

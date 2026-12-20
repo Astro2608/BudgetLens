@@ -1,3 +1,11 @@
+@import 'material-symbols/outlined.css';
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2') format('woff2');
+}
+
 /* ===================================================================
    BudgetLens Finance Design System - CSS Variables & Core Styles
    =================================================================== */
@@ -635,7 +643,7 @@ body {
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1240px) {
   .header-main-bar {
     padding: 0.65rem 1rem;
   }
@@ -669,8 +677,8 @@ body {
 }
 
 @media (max-width: 480px) {
-  .header-title-text {
-    font-size: 13px;
+  .header-title-badge, .header-mobile-toggle-btn span:nth-child(2) {
+    display: none;
   }
   .header-mobile-actions-row {
     flex-direction: column;
@@ -703,4 +711,19 @@ body {
   .recurring-btn-text {
     display: none;
   }
+}
+/* Review tables use light row backgrounds in either theme. */
+.import-dialogs {
+  position: relative;
+  z-index: 1100;
+  color-scheme: light;
+  --text-main: #0f172a;
+  --text-muted: #334155;
+  --text-subtle: #475569;
+  --bg-card: #fff;
+  --bg-canvas-subtle: #f1f5f9;
+  --border-subtle: #cbd5e1;
+  --color-primary: #07695e;
+  --color-primary-light: #e1f7f2;
+  color: var(--text-main);
 }

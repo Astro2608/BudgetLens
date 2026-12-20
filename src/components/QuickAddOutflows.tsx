@@ -16,12 +16,13 @@ interface QuickAddOutflowsProps {
   categoryConfigs: Record<CategoryKey, CategoryConfig>;
 }
 
-const STORAGE_KEY_AMOUNTS = 'budgetlens_quicklog_amounts';
+import { useAccounts, getScopedKey } from '../context/AccountContext';
 
 export const QuickAddOutflows: React.FC<QuickAddOutflowsProps> = ({
   onQuickAdd,
   categoryConfigs
 }) => {
+  const STORAGE_KEY_AMOUNTS = getScopedKey('quicklog_amounts', useAccounts().activeAccount.id);
   const { currencyInfo } = useCurrency();
   const [amounts, setAmounts] = useState<Record<string, string>>(() => {
     try {
