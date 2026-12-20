@@ -1,3 +1,6 @@
+import { WeeklyReview } from './components/WeeklyReview';
+import { RunwayPlan } from './components/RunwayPlan';
+import { Highlights } from './components/Highlights';
 /**
  * @summary Root BudgetLens cockpit orchestrating dashboard state, financial summaries, and data syncing.
  * Manages reactive ledger state, dynamic categories, offline vault persistence, and sub-views.
@@ -21,7 +24,6 @@ import { CashflowChart } from './components/CashflowChart';
 import { CategoryExpenditureDonut } from './components/CategoryExpenditureDonut';
 import { CSVImportZone } from './components/CSVImportZone';
 import { TransactionLedger } from './components/TransactionLedger';
-import { QuickAddOutflows } from './components/QuickAddOutflows';
 import { AddTransactionModal } from './components/AddTransactionModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ResetConfirmModal, ExportFormatChoice } from './components/ResetConfirmModal';
@@ -69,6 +71,14 @@ const AppContent: React.FC = () => {
   const [accountHistory, setAccountHistory] = useState<AccountHistoryEntry[]>([]);
   const [initialBalance, setInitialBalance] = useState<number>(0);
   const [categoryConfigs, setCategoryConfigs] = useState<Record<CategoryKey, CategoryConfig>>(DEFAULT_CATEGORY_CONFIGS);
+  const [section, setSection] = useState('');
+  const navigate = (destination: string) => {
+    setSection(destination);
+    setActivePage('dashboard');
+    setActiveSubAccountId(null);
+    window.scrollTo(0, 0);
+  };
+  const [menuOpen, setMenuOpen] = useState(false);
   const [manualTour, setManualTour] = useState<boolean>(false);
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -260,8 +270,11 @@ const AppContent: React.FC = () => {
     showToast(tx.title, tx.amount, tx.type, String(tx.category));
   };
 
+  const [lastImport, setLastImport] = useState<{ before: Transaction[]; after: Transaction[] } | null>(null);
   const handleImportTransactions = (importedTxs: Transaction[]) => {
-    setTransactions((prev) => upgradeExistingTransactionsWithRecurring([...importedTxs, ...prev]));
+    const after = upgradeExistingTransactionsWithRecurring([...importedTxs, ...transactions]);
+    setLastImport({ before: transactions, after });
+    setTransactions(after);
     const net = calculateFinanceSummary(importedTxs).totalBalance;
     showToast(`Imported ${importedTxs.length} Transactions`, net, net < 0 ? 'expense' : 'income', 'Net change');
   };
@@ -276,25 +289,6 @@ const AppContent: React.FC = () => {
     setTransactions((prev) => [...created, ...prev]);
     const totalAmt = created.reduce((sum, t) => sum + t.amount, 0);
     showToast(`Logged ${created.length} Historical Payments`, totalAmt, 'expense', 'Loan Catch-Up');
-  };
-
-  const handleQuickAdd = (title: string, amount: number, category: CategoryKey, tags?: string[]) => {
-    const config = categoryConfigs[category];
-    const type = config?.type || 'expense';
-    const tx: Transaction = {
-      id: `tx-${Date.now()}`,
-      title,
-      amount,
-      type,
-      category,
-      date: new Date().toISOString().split('T')[0],
-      isRecurring: false,
-      note: '1-Click Quick Add',
-      source: type === 'income' ? 'Quick Income' : 'Quick Outflow',
-      tags: tags && tags.length > 0 ? tags : undefined
-    };
-    setTransactions((prev) => [tx, ...prev]);
-    showToast(title, amount, type, String(category));
   };
 
   const handleDeleteTransaction = (id: string) => {
@@ -381,14 +375,6 @@ const AppContent: React.FC = () => {
       'expense',
       `#${loan.linkedTag}`
     );
-  };
-
-  const handleResetDefaults = () => {
-    setCategoryConfigs(DEFAULT_CATEGORY_CONFIGS);
-    setInitialBalance(0);
-    setTransactions([]);
-    setLoans([]);
-    setAccountHistory([]);
   };
 
   const [postResetNotice, setPostResetNotice] = useState<{
@@ -485,7 +471,8 @@ const AppContent: React.FC = () => {
   }
 
   return (
-    <div className="app-layout">
+    <div className={menuOpen ? 'app-layout menu-open' : 'app-layout'} onKeyDown={e => { if (e.key === 'Escape') setMenuOpen(false); }}>
+      {menuOpen && <button className="nav-shade" aria-label="Close navigation" onClick={() => setMenuOpen(false)}/>}
       {saveState === 'failed' && <div role="alert" className="save-error">
         Changes are only in memory. Retry before leaving this account.
         <button onClick={() => setRetry(n => n + 1)}>Retry save</button>
@@ -495,6 +482,7 @@ const AppContent: React.FC = () => {
       {showWelcome && (
         <WelcomeScreen
           onDismiss={handleWelcomeDismiss}
+          onImport={() => { handleWelcomeDismiss(); setIsImportModalOpen(true); }}
           onStartTour={handleWelcomeStartTour}
         />
       )}
@@ -507,6 +495,10 @@ const AppContent: React.FC = () => {
       
       {/* Sidebar */}
       <Sidebar
+        inactive={showWelcome}
+        section={section}
+        navigate={navigate}
+        closeMenu={() => setMenuOpen(false)}
         totalBalance={summary.totalBalance}
         overallRunwayMonths={summary.overallRunwayMonths}
         onOpenSettings={() => setIsSettingsOpen(true)}
@@ -517,6 +509,7 @@ const AppContent: React.FC = () => {
         historyCount={accountHistory.length}
         activeSubAccountId={activeSubAccountId}
         onNavigateDashboard={() => {
+          setSection('');
           setActiveSubAccountId(null);
           setActivePage('dashboard');
         }}
@@ -533,15 +526,20 @@ const AppContent: React.FC = () => {
       />
 
       {/* Main Wrapper */}
-      <div className="main-wrapper">
-        {/* Top Header with Reset & Tour Buttons */}
+      <div className="main-wrapper" inert={showWelcome}>
+        {/* Workspace controls */}
         <Header
-          onResetWorkspace={() => setIsResetModalOpen(true)}
-          onStartTour={() => setManualTour(true)}
+          onMenu={() => setMenuOpen(true)}
+          onStartTour={() => { navigate(''); setManualTour(true); }}
         />
 
         {/* Workspace Content */}
         <main className="workspace-content">
+          {lastImport?.after === transactions && <div className="undo-import" role="status">
+            Imported {lastImport.after.length - lastImport.before.length} entries
+            <button onClick={() => { setTransactions(lastImport.before); setLastImport(null); }}>Undo import</button>
+            <button aria-label="Dismiss import notice" onClick={() => setLastImport(null)}>×</button>
+          </div>}
           {/* ── Account History View ── */}
           {activePage === 'history' ? (
             <AccountHistoryView
@@ -563,82 +561,69 @@ const AppContent: React.FC = () => {
             />
           ) : (
             <>
-          {/* 1. Hero Section: Total Bank Balance & KPIs */}
-          <div className="tour-hero">
-            <HeroSection
-              saveState={saveState}
-              summary={summary}
-              onAdd={() => setIsAddModalOpen(true)}
-              onScrollToImport={() => setIsImportModalOpen(true)}
-            />
-          </div>
 
-          {/* Quick 1-Liner Direct Entry Bar */}
-          <details className="tour-quick-entry"><summary>Quick entry</summary>
-            <QuickEntryBar
-              onAddTransaction={handleAddTransaction}
-              categoryConfigs={categoryConfigs}
-            />
-          </details>
+            {section && <div className="section-tools">
+              <button onClick={() => navigate('')}>← Overview</button>
+              <div className="cash-actions">
+                <button onClick={() => setIsImportModalOpen(true)}>Import statement</button>
+                <button onClick={() => setIsAddModalOpen(true)}>+ Add transaction</button>
+              </div>
+            </div>}
+            {!section && <>
+              <div className="tour-hero">
+                <HeroSection
+                    onPlan={() => navigate('runway-section')}
+                  saveState={saveState}
+                  summary={summary}
+                  onAdd={() => setIsAddModalOpen(true)}
+                  onScrollToImport={() => setIsImportModalOpen(true)}
+                />
+              </div>
 
-          {/* 2. Inline Category Color Key */}
-          <CategoryLegend
-            categoryConfigs={categoryConfigs}
-            onOpenSettings={() => setIsSettingsOpen(true)}
-          />
-
-          {/* 3. Cash In / Out Flow Analysis Chart */}
-          <div className="tour-chart">
-            <CashflowChart
-              transactions={transactions}
-              categoryConfigs={categoryConfigs}
-            />
-          </div>
-
-          {/* 4. 2-Column Responsive Layout for Ledger, Analytics, and Widgets */}
-          <div className="dashboard-grid">
-            {/* Left 8-Column Area: Expenditure Composition Donut, Transaction Ledger & Runway Breakdown */}
-            <div className="col-span-8">
-              {/* Outflow Composition Analysis & Donut Breakdown */}
-              <div className="tour-donut">
+              <Highlights navigate={navigate} rows={transactions} categories={categoryConfigs} edit={setEditingTransaction}
+                add={() => setIsAddModalOpen(true)} upload={() => setIsImportModalOpen(true)}/>
+            </>}
+            {!section && <WeeklyReview rows={transactions} summary={summary} open={() => navigate('ledger')}/>}
+            {(!section || section === 'ledger') &&
+              <QuickEntryBar onAddTransaction={handleAddTransaction} categoryConfigs={categoryConfigs}/>}
+            {section === 'ledger' && <div id="ledger" className="tour-ledger">
+              <TransactionLedger
+                transactions={transactions}
+                categoryConfigs={categoryConfigs}
+                onEditTransaction={(tx) => setEditingTransaction(tx)}
+                onDeleteTransaction={handleDeleteTransaction}
+              />
+            </div>}
+            {(section === 'cashflow' || manualTour) && <div id="cashflow" className="tour-chart">
+              <CashflowChart
+                transactions={transactions}
+                categoryConfigs={categoryConfigs}
+              />
+            </div>}
+            {(section === 'breakdown' || manualTour) && <>
+              <div id="breakdown" className="tour-donut">
                 <CategoryExpenditureDonut
                   transactions={transactions}
                   categoryConfigs={categoryConfigs}
                 />
               </div>
-
-              {/* Transaction Activity Ledger */}
-              <div className="tour-ledger">
-                <TransactionLedger
-                  transactions={transactions}
+                <CategoryLegend
                   categoryConfigs={categoryConfigs}
-                  onEditTransaction={(tx) => setEditingTransaction(tx)}
-                  onDeleteTransaction={handleDeleteTransaction}
+                  onOpenSettings={() => setIsSettingsOpen(true)}
                 />
-              </div>
-
-              {/* Category Runway & Longevity Projection Matrix */}
+            </>}
+            {section === 'runway-section' && <>
+              <RunwayPlan rows={transactions} summary={summary}/>
               <RunwaySection
-                totalBalance={summary.totalBalance}
-                overallMonthlyBurn={summary.overallMonthlyBurn}
-                overallRunwayMonths={summary.overallRunwayMonths}
-                categoryRunways={summary.categoryRunways}
-                hasMinimumData={summary.hasMinimumDataForRunway}
-                daysRecorded={summary.daysRecorded}
-              />
-            </div>
-
-            {/* Right 4-Column Area: Quick Log, Debt & Liabilities, Predictive Runway */}
-            <div className="col-span-4" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-              {/* Quick Log */}
-              <details><summary>Repeat by category</summary>
-              <QuickAddOutflows
-                onQuickAdd={handleQuickAdd}
-                categoryConfigs={categoryConfigs}
-              />
-
-              </details>
-              {/* Debt & Liabilities Section */}
+              totalBalance={summary.totalBalance}
+              overallMonthlyBurn={summary.overallMonthlyBurn}
+              overallRunwayMonths={summary.overallRunwayMonths}
+              categoryRunways={summary.categoryRunways}
+              hasMinimumData={summary.hasMinimumDataForRunway}
+              daysRecorded={summary.daysRecorded}
+            />
+            </>}
+            {section === 'debt' && <div id="debt">
               <DebtHubSection
                 loans={loans}
                 transactions={transactions}
@@ -656,9 +641,7 @@ const AppContent: React.FC = () => {
                 onLinkTransactions={handleLinkTransactionsToLoan}
                 onAddBatchTransactions={handleAddBatchTransactions}
               />
-
-            </div>
-          </div>
+            </div>}
           </>
           )}
         </main>
@@ -744,7 +727,7 @@ const AppContent: React.FC = () => {
         onSaveCategoryConfigs={setCategoryConfigs}
         initialBalance={initialBalance}
         onSaveInitialBalance={setInitialBalance}
-        onResetDefaults={handleResetDefaults}
+        onResetWorkspace={() => { setIsSettingsOpen(false); setIsResetModalOpen(true); }}
       />
 
       {/* Reset Confirmation Modal with Automated Safety Archival */}

@@ -97,7 +97,7 @@ export const DebtHubSection: React.FC<DebtHubSectionProps> = ({
                 transition: 'all 0.15s ease'
               }}
             >
-              <span className="material-symbols-outlined" style={{ fontSize: '15px', color: '#10b981' }}>history</span>
+              <span className="material-symbols-outlined" style={{ fontSize: '15px', color: 'var(--accent)' }}>history</span>
               {historyCount}
             </button>
           )}

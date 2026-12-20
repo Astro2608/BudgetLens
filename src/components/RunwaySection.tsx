@@ -55,7 +55,7 @@ export const RunwaySection: React.FC<RunwaySectionProps> = ({
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <h2 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                Category Lifespan
+                Runway by category
               </h2>
               {!hasMinimumData && (
                 <span
@@ -80,13 +80,13 @@ export const RunwaySection: React.FC<RunwaySectionProps> = ({
               />
             </div>
             <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-              Longevity projection based on historical average monthly burn rate
+              How long the balance would cover each category on its own
             </p>
           </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <span style={{ fontSize: '12px', color: 'var(--text-subtle)' }}>Overall Burn:</span>
+          <span style={{ fontSize: '12px', color: 'var(--text-subtle)' }}>Monthly spending</span>
           <span
             style={{
               fontSize: '12px',
@@ -108,18 +108,18 @@ export const RunwaySection: React.FC<RunwaySectionProps> = ({
           style={{
             padding: '1rem 1.25rem',
             borderRadius: 'var(--radius-lg)',
-            backgroundColor: 'rgba(245, 158, 11, 0.1)',
-            border: '1px solid rgba(245, 158, 11, 0.25)',
+            backgroundColor: 'var(--sunset)',
+            border: '1px solid var(--border-card)',
             display: 'flex',
             alignItems: 'flex-start',
             gap: '0.875rem'
           }}
         >
-          <span className="material-symbols-outlined" style={{ color: '#f59e0b', fontSize: '24px', flexShrink: 0, marginTop: '2px' }}>
+          <span className="material-symbols-outlined" style={{ color: 'var(--apricot)', fontSize: '24px', flexShrink: 0, marginTop: '2px' }}>
             hourglass_empty
           </span>
           <div>
-            <h4 style={{ fontSize: '13px', fontWeight: 800, color: '#f59e0b', margin: 0 }}>
+            <h4 style={{ fontSize: '13px', fontWeight: 800, color: 'var(--apricot)', margin: 0 }}>
               Add expenses and at least 30 days of activity
             </h4>
             <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px', lineHeight: 1.4 }}>

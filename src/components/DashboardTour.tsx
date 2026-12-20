@@ -33,23 +33,23 @@ const TOUR_STEPS: TourStep[] = [
   {
     targetSelector: '.tour-quick-entry',
     badge: 'Step 2 of 5 • Fast Data Entry',
-    title: '1-Liner Daily Log Bar',
+    title: 'Quick entry',
     description: 'Log daily expenses or income in seconds without leaving your keyboard.',
     keyPoints: [
       {
         icon: 'edit_note',
         title: 'Title & Description Fields',
-        text: 'Enter the Amount ➔ Title / Merchant Name ➔ optional Description ➔ pick Category & Date.'
+        text: 'Choose a category, then enter an amount. The title and note are optional.'
       },
       {
         icon: 'palette',
-        title: 'Dynamic Category Color Accent',
-        text: 'The input box automatically updates its color accent to match your selected category.'
+        title: 'Repeat a payment',
+        text: 'Use the last amount from the selected category, then confirm it.'
       },
       {
         icon: 'keyboard_return',
-        title: 'Press Enter Anywhere',
-        text: 'Press Enter on your keyboard at any point to instantly record the transaction into your ledger.'
+        title: 'Save an entry',
+        text: 'Press Enter in the amount field or use the Add button to save.'
       }
     ],
     position: 'bottom'
@@ -116,7 +116,7 @@ const TOUR_STEPS: TourStep[] = [
       {
         icon: 'currency_exchange',
         title: 'Multi-Currency Support',
-        text: 'Switch your active currency code in Settings anytime (SGD, USD, EUR, GBP, etc.).'
+        text: 'Choose a currency when creating an account. Each ledger has one currency.'
       }
     ],
     position: 'center'
@@ -162,9 +162,6 @@ export const DashboardTour: React.FC<DashboardTourProps> = ({ manualRun = false,
   }, [isOpen, currentStepIdx]);
 
   useEffect(() => {
-    const entry = document.querySelector('.tour-quick-entry');
-    const opened = isOpen && currentStepIdx === 1 && entry instanceof HTMLDetailsElement && !entry.open;
-    if (opened) entry.open = true;
     updateRect();
     const handleResize = () => updateRect();
     const handleScroll = () => {
@@ -178,7 +175,6 @@ export const DashboardTour: React.FC<DashboardTourProps> = ({ manualRun = false,
     window.addEventListener('resize', handleResize);
     window.addEventListener('scroll', handleScroll, true);
     return () => {
-      if (opened) entry.open = false;
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('scroll', handleScroll, true);
     };

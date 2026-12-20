@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { calculateMonthlyTargetPayment } from '../utils/loanAmortization';
+import React, { useState, useEffect } from 'react';
 import { TransactionType, CategoryKey, Transaction, CategoryConfig, Loan } from '../types/finance';
 import { DEFAULT_CATEGORY_CONFIGS } from '../config/categoryConfig';
 import { useCurrency } from '../context/CurrencyContext';
@@ -36,7 +37,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
 
   useEffect(() => {
     if (transaction) {
-      setType(transaction.type);
+      setType(transaction.type === 'savings' ? 'expense' : transaction.type);
       setTitle(transaction.title || '');
       setDescription(transaction.description || transaction.note || '');
       const txAmt = transaction.amount ? String(transaction.amount) : '';
@@ -106,23 +107,10 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
   const currentTotalAmount = parseFloat(amount) || 0;
 
   // Smart suggestion: detect if entered expense matches any loan's monthly installment (±$2.00)
-  const suggestedLoan = useMemo(() => {
-    if (type !== 'expense' || !currentTotalAmount || loans.length === 0) return null;
-    return loans.find(l => {
-      if (selectedLoanIds.includes(l.id)) return false;
-      const monthlyRate = ((l.interestRate || 0) / 100) / 12;
-      const target = l.fixedMonthlyPayment && l.fixedMonthlyPayment > 0
-        ? l.fixedMonthlyPayment
-        : (() => {
-            const term = l.termMonths || 12;
-            if (monthlyRate === 0) return l.initialPrincipal / term;
-            const factor = Math.pow(1 + monthlyRate, term);
-            const pmt = (l.initialPrincipal * monthlyRate * factor) / (factor - 1);
-            return isNaN(pmt) || !isFinite(pmt) ? l.initialPrincipal / term : pmt;
-          })();
-      return Math.abs(currentTotalAmount - target) <= 2;
-    });
-  }, [type, currentTotalAmount, loans, selectedLoanIds]);
+  const suggestedLoan = type === 'expense' && currentTotalAmount > 0
+    ? loans.find(loan => !selectedLoanIds.includes(loan.id)
+      && Math.abs(currentTotalAmount - calculateMonthlyTargetPayment(loan)) <= 2)
+    : undefined;
 
   // Toggle a loan selection
   const handleToggleLoan = (loanId: string) => {
@@ -256,7 +244,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
       description: description.trim() || undefined,
       note: description.trim() || transaction.note || 'Manual Record',
       amount: numAmt,
-      type,
+      type: categoryConfigs[category]?.type === 'savings' ? 'savings' : type,
       category,
       date,
       isRecurring,
@@ -350,7 +338,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
           >
             <button
               type="button"
-              onClick={() => setType('expense')}
+              onClick={() => { setType('expense'); if (categoryConfigs[category]?.type === 'income') setCategory('General'); }}
               style={{
                 flex: 1,
                 padding: '0.5rem',
@@ -364,7 +352,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
                 justifyContent: 'center',
                 gap: '0.375rem',
                 backgroundColor: type === 'expense' ? 'var(--bg-card)' : 'transparent',
-                color: type === 'expense' ? '#ef4444' : 'var(--text-muted)',
+                color: type === 'expense' ? 'var(--apricot)' : 'var(--text-muted)',
                 boxShadow: type === 'expense' ? 'var(--shadow-xs)' : 'none',
                 transition: 'all 0.15s ease'
               }}
@@ -374,7 +362,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setType('income')}
+              onClick={() => { setType('income'); if (categoryConfigs[category]?.type !== 'income') setCategory('Salary'); }}
               style={{
                 flex: 1,
                 padding: '0.5rem',
@@ -404,7 +392,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
               Amount ({currencyCode})
             </label>
             <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-              <span style={{ position: 'absolute', left: '1rem', fontWeight: 800, color: type === 'expense' ? '#ef4444' : '#10b981', fontSize: '1.125rem' }}>
+              <span style={{ position: 'absolute', left: '1rem', fontWeight: 800, color: type === 'expense' ? 'var(--apricot)' : 'var(--accent)', fontSize: '1.125rem' }}>
                 {type === 'expense' ? '-' : '+'}
               </span>
               <input
@@ -505,32 +493,19 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
           </div>
 
           {/* Category & Date */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '0.75rem' }}>
             <div>
               <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.375rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                 Category
               </label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '0.625rem 0.875rem',
-                  fontSize: '13px',
-                  borderRadius: '8px',
-                  border: '1px solid var(--border-subtle)',
-                  outline: 'none',
-                  backgroundColor: 'var(--bg-input)',
-                  color: 'var(--text-main)',
-                  fontWeight: 600
-                }}
-              >
-                {categories.map((c) => (
-                  <option key={c.key} value={c.key}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
+              <div className="choice-row category-options" role="group" aria-label="Category">
+                {categories.filter(c => type === 'income' ? c.type === 'income' : c.type !== 'income').map(c =>
+                  <button type="button" key={c.key} aria-pressed={category === c.key}
+                    onClick={() => { setCategory(c.key); setType(c.type === 'savings' ? 'expense' : c.type); }}>
+                    <i style={{background:c.color}}/>{c.label}
+                  </button>)}
+              </div>
+
             </div>
 
             <div>
@@ -716,13 +691,13 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px', paddingTop: '6px', borderTop: '1px dashed #cbd5e1', fontSize: '11px', fontWeight: 700 }}>
                     <span style={{ color: '#64748b' }}>Total Allocated:</span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <span style={{ color: Math.abs(allocationDifference) < 0.05 ? '#10b981' : '#f59e0b' }}>
+                      <span style={{ color: Math.abs(allocationDifference) < 0.05 ? 'var(--accent)' : 'var(--apricot)' }}>
                         {formatCurrency(totalAllocated)} / {formatCurrency(currentTotalAmount)}
                       </span>
                       {Math.abs(allocationDifference) < 0.05 ? (
-                        <span className="material-symbols-outlined" style={{ fontSize: '14px', color: '#10b981' }}>check_circle</span>
+                        <span className="material-symbols-outlined" style={{ fontSize: '14px', color: 'var(--accent)' }}>check_circle</span>
                       ) : (
-                        <span style={{ fontSize: '10px', color: '#f59e0b' }}>
+                        <span style={{ fontSize: '10px', color: 'var(--apricot)' }}>
                           ({allocationDifference > 0 ? `-${formatCurrency(allocationDifference)} unallocated` : `+${formatCurrency(Math.abs(allocationDifference))} over`})
                         </span>
                       )}
@@ -735,7 +710,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
 
           {/* Description / Notes */}
           <div>
-            <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '0.375rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.375rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
               Description / Notes (Optional)
             </label>
             <input
@@ -840,7 +815,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
                 padding: '0.75rem',
                 borderRadius: '10px',
                 border: 'none',
-                backgroundColor: '#7c3aed',
+                background: 'var(--action-fill)',
                 color: '#ffffff',
                 fontWeight: 700,
                 fontSize: '13px',
@@ -852,8 +827,6 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
                 boxShadow: '0 4px 6px -1px rgba(124, 58, 237, 0.25)',
                 transition: 'background-color 0.2s'
               }}
-              onMouseOver={(e) => (e.currentTarget.style.backgroundColor = '#6d28d9')}
-              onMouseOut={(e) => (e.currentTarget.style.backgroundColor = '#7c3aed')}
             >
               <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>check</span>
               Save Changes

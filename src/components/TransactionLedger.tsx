@@ -464,7 +464,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
                 }}
                 title="Export as CSV"
               >
-                <span className="material-symbols-outlined" style={{ fontSize: '15px', color: '#10b981' }}>download</span>
+                <span className="material-symbols-outlined" style={{ fontSize: '15px', color: 'var(--accent)' }}>download</span>
                 CSV
               </button>
               <button
@@ -536,25 +536,25 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
                 gap: '0.75rem',
                 padding: '0.875rem 1rem',
                 borderRadius: 'var(--radius-lg)',
-                background: 'linear-gradient(135deg, #6366f108 0%, #8b5cf608 100%)',
+                background: 'linear-gradient(135deg, #8873d914 0%, #8b5cf608 100%)',
                 border: '1px solid #e0e7ff',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1, minWidth: '140px' }}>
-                <span className="material-symbols-outlined" style={{ fontSize: '20px', color: '#6366f1' }}>autorenew</span>
+                <span className="material-symbols-outlined" style={{ fontSize: '20px', color: 'var(--accent)' }}>autorenew</span>
                 <div>
                   <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>Est. Monthly Recurring Cost</div>
-                  <div style={{ fontSize: '18px', fontWeight: 800, color: '#ef4444', letterSpacing: '-0.5px' }}>
+                  <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--apricot)', letterSpacing: '-0.5px' }}>
                     {formatCurrency(totalMonthlyRecurring)}
                   </div>
                 </div>
               </div>
               {totalRecurringIncome > 0 && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1, minWidth: '140px' }}>
-                  <span className="material-symbols-outlined" style={{ fontSize: '20px', color: '#10b981' }}>payments</span>
+                  <span className="material-symbols-outlined" style={{ fontSize: '20px', color: 'var(--accent)' }}>payments</span>
                   <div>
                     <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>Recurring Income</div>
-                    <div style={{ fontSize: '18px', fontWeight: 800, color: '#10b981', letterSpacing: '-0.5px' }}>
+                    <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--accent)', letterSpacing: '-0.5px' }}>
                       {formatCurrency(totalRecurringIncome)}
                     </div>
                   </div>
@@ -570,7 +570,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1, minWidth: '110px' }}>
-                <span className="material-symbols-outlined" style={{ fontSize: '20px', color: '#f59e0b' }}>calendar_month</span>
+                <span className="material-symbols-outlined" style={{ fontSize: '20px', color: 'var(--apricot)' }}>calendar_month</span>
                 <div>
                   <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>Est. Annual</div>
                   <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.5px' }}>
@@ -711,7 +711,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
                           style={{
                             fontSize: '14px',
                             fontWeight: 800,
-                            color: isIncome ? '#10b981' : '#ef4444'
+                            color: isIncome ? 'var(--accent)' : 'var(--apricot)'
                           }}
                         >
                           {isIncome ? '+' : '-'}{formatCurrency(group.avgAmount)}
@@ -784,7 +784,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
                                 style={{
                                   fontSize: '12.5px',
                                   fontWeight: 700,
-                                  color: isIncome ? '#10b981' : '#ef4444'
+                                  color: isIncome ? 'var(--accent)' : 'var(--apricot)'
                                 }}
                               >
                                 {isIncome ? '+' : '-'}{formatCurrency(tx.amount)}
@@ -999,7 +999,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
                       style={{
                         fontSize: '13.5px',
                         fontWeight: 800,
-                        color: isIncome ? '#10b981' : '#ef4444'
+                        color: isIncome ? 'var(--accent)' : 'var(--apricot)'
                       }}
                     >
                       {isIncome ? `+${formatCurrency(tx.amount)}` : `-${formatCurrency(tx.amount)}`}
@@ -1391,7 +1391,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
                 <span style={{ color: 'var(--text-muted)' }}>Amount</span>
-                <span style={{ fontWeight: 800, color: selectedReceiptTx.type === 'income' ? '#10b981' : '#ef4444' }}>
+                <span style={{ fontWeight: 800, color: selectedReceiptTx.type === 'income' ? 'var(--accent)' : 'var(--apricot)' }}>
                   {selectedReceiptTx.type === 'income' ? '+' : '-'}{formatCurrency(selectedReceiptTx.amount)}
                 </span>
               </div>
@@ -1440,7 +1440,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
                 <span style={{ color: 'var(--text-muted)' }}>Status</span>
-                <span style={{ fontWeight: 700, color: '#10b981' }}>Verified & Cleared</span>
+                <span style={{ fontWeight: 700, color: 'var(--accent)' }}>Verified & Cleared</span>
               </div>
               {(selectedReceiptTx.description || selectedReceiptTx.note) && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '13px', paddingTop: '4px', borderTop: '1px dashed var(--border-subtle)' }}>

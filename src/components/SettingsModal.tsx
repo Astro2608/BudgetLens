@@ -16,7 +16,7 @@ interface SettingsModalProps {
   onSaveCategoryConfigs: (configs: Record<CategoryKey, CategoryConfig>) => void;
   initialBalance: number;
   onSaveInitialBalance: (balance: number) => void;
-  onResetDefaults: () => void;
+  onResetWorkspace: () => void;
 }
 
 const AVAILABLE_ICONS = [
@@ -33,7 +33,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSaveCategoryConfigs,
   initialBalance,
   onSaveInitialBalance,
-  onResetDefaults
+  onResetWorkspace
 }) => {
   const { currencyCode, currencyInfo } = useCurrency();
   const [localConfigs, setLocalConfigs] = useState<Record<CategoryKey, CategoryConfig>>(categoryConfigs);
@@ -224,10 +224,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleReset = () => {
-    if (window.confirm('Reset all categories, colors, and baseline balance to defaults?')) {
-      onResetDefaults();
+    if (window.confirm('Restore the default categories and a zero opening balance? Save to apply these settings. Your transactions and loans will be kept.')) {
       setLocalConfigs(DEFAULT_CATEGORY_CONFIGS);
-      setLocalBalance('50000');
+      setLocalBalance('0');
     }
   };
 
@@ -362,7 +361,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }}
           >
             <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>account_balance</span>
-            <span>Baseline Account Balance</span>
+            <span>Account balance</span>
           </button>
 
           <button
@@ -937,6 +936,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </div>
 
+          {activeTab === 'balance' && <button type="button" className="reset-account" onClick={onResetWorkspace}>
+            Reset account…
+          </button>}
           {/* Footer Actions */}
           <div
             style={{

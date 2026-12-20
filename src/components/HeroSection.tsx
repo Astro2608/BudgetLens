@@ -1,3 +1,5 @@
+import { ArrowDownLeft, ArrowUpRight, Plus, Upload, Wallet, Plane } from 'lucide-react';
+import { Horizon } from './Horizon';
 import { useState } from 'react';
 import { useCurrency } from '../context/CurrencyContext';
 import type { FinanceSummary } from '../types/finance';
@@ -7,6 +9,7 @@ interface Props {
   summary: FinanceSummary;
   saveState: 'saving' | 'saved' | 'failed';
   onScrollToImport: () => void;
+  onPlan: () => void;
   onAdd: () => void;
 }
 
@@ -16,7 +19,7 @@ const scenarios = [
   { name: 'Spend 25% more', factor: 1.25 },
 ];
 
-export function HeroSection({ summary, saveState, onScrollToImport, onAdd }: Props) {
+export function HeroSection({ summary, saveState, onScrollToImport, onAdd, onPlan }: Props) {
   const { formatCurrency: money, currencyCode } = useCurrency();
   const { totalBalance, totalIncome, totalExpenses, overallMonthlyBurn, daysRecorded } = summary;
   const [choice, select] = useState(1);
@@ -28,45 +31,49 @@ export function HeroSection({ summary, saveState, onScrollToImport, onAdd }: Pro
   const monthly = burn * scenarios[choice].factor;
   const months = monthly > 0 ? balance / monthly : 0;
   const change = burn > 0 ? Number((months - balance / burn).toFixed(1)) : 0;
-  return (
-    <section className="overview" aria-label="Cash overview">
+  const last = summary.lastRecordedDate;
+  return <section aria-label="Cash overview">
+    <div className="desk-title">
+      <div>
+        <h1>Overview</h1>
+        <p>{last ? 'Last entry · ' + new Date(last+'T12:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}) : 'Start with a statement or try the sample runway.'}</p>
+      </div>
+      <div className="cash-actions">
+        <button onClick={onScrollToImport}><Upload size={16}/> Import statement</button>
+        <button onClick={onAdd}><Plus size={18}/> Add transaction</button>
+      </div>
+    </div>
+    <div className="overview">
       <div className="cash-summary">
-        <small role="status">{saveState === 'saved' ? 'Saved on this device' : saveState === 'failed' ? 'Unsaved changes' : 'Saving…'}</small>
-        <h2>Ledger balance · {currencyCode}</h2>
-        {summary.lastRecordedDate && <small>Last entry · <time dateTime={summary.lastRecordedDate}>
-          {new Date(summary.lastRecordedDate + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}
-        </time></small>}
-        <h1>{money(totalBalance)}</h1>
-        <p>Opening balance plus income, less expenses. Includes savings.</p>
+        <h2><Wallet size={19}/> Ledger balance <small>{currencyCode}</small></h2>
+        <strong className="balance-number">{money(totalBalance)}</strong>
+        <p title="Opening balance plus income less expenses">Includes savings · All recorded activity</p>
         <div className="totals">
-          <span>Income<strong>{money(totalIncome)}</strong></span>
-          <span>Expenses<strong>{money(totalExpenses)}</strong></span>
+          <div><span><ArrowDownLeft/> Income</span><strong>{money(totalIncome)}</strong></div>
+          <div><span><ArrowUpRight/> Expenses</span><strong>{money(totalExpenses)}</strong></div>
         </div>
-        <div className="cash-actions">
-          <button className="btn-primary" onClick={onScrollToImport}>Import statement</button>
-          <button className="btn-secondary" onClick={onAdd}>+ Add transaction</button>
-        </div>
+        <small role="status" data-save={saveState}>{saveState === 'saved' ? 'Saved on this device' : saveState === 'failed' ? 'Unsaved changes' : 'Saving…'}</small>
       </div>
       <div className="outlook">
-        <small>{demo ? 'Sample numbers · nothing saved' : 'Cash runway'}</small>
+        <Horizon pace={choice}/>
+        <h2><Plane size={19}/> {demo ? 'Sample runway' : 'Cash runway'}</h2>
+        {!demo && <button className="plan-link" onClick={onPlan}>What if pay is late? →</button>}
         {ready || demo ? <>
-          <h2>How long could your cash last without income?</h2>
           <div aria-live="polite">
-            <strong>{months.toFixed(1)} months</strong>
-            <p>{money(balance)} at {money(monthly)} per month</p>
-            <div className="runway-track"><div style={{width: balance ? (85 / scenarios[choice].factor) + '%' : '0%'}} /></div>
-            <p>{change ? (Math.abs(change).toFixed(1) + ' months ' + (change > 0 ? 'longer' : 'shorter') + ' than current pace') : demo ? 'Try a different spending pace.' : 'Based on a ' + daysRecorded + '-day ledger span. Assumes complete records.'}</p>
+            <strong key={choice}>{months.toFixed(1)} <span>months</span></strong>
+            <p>{demo ? money(balance)+' at ' : 'Without income at '}{money(monthly)}/mo</p>
+            <p>{change ? Math.abs(change).toFixed(1)+' months '+(change > 0 ? 'longer' : 'shorter')+' than current pace' : demo ? 'Sample only · Nothing saved' : 'Based on a '+daysRecorded+'-day ledger span'}</p>
           </div>
           <div className="scenarios">{scenarios.map(({name}, i) =>
             <button key={name} aria-pressed={choice === i} onClick={() => select(i)}>{name}</button>
           )}</div>
-          {demo && <button className="sample" onClick={() => { showExample(false); select(1); }}>Exit example</button>}
+          {demo && <button className="exit-demo" onClick={() => { showExample(false); select(1); }}>Exit example</button>}
         </> : <>
-          <h2>How long could your cash last without income?</h2>
-          <p>Import at least 30 days of activity with expenses to compare three spending scenarios. Your statement stays on this device.</p>
+          <h3>How long could your cash last?</h3>
+          <p>Import 30 days of activity with expenses to compare spending scenarios.</p>
           <button className="sample" onClick={() => showExample(true)}>Try with sample numbers →</button>
         </>}
       </div>
-    </section>
-  );
+    </div>
+  </section>;
 }

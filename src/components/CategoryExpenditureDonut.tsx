@@ -181,8 +181,8 @@ export const CategoryExpenditureDonut: React.FC<CategoryExpenditureDonutProps> =
         type: 'saved',
         text: `-${formatCurrency(Math.abs(diff))} (-${pct}%) vs ${expenseData.priorLabel} (Saved more)`,
         bg: 'rgba(16, 185, 129, 0.12)',
-        color: '#10b981',
-        border: 'rgba(16, 185, 129, 0.25)'
+        color: 'var(--accent)',
+        border: 'var(--border-card)'
       };
     } else if (diff > 0) {
       return {
@@ -190,7 +190,7 @@ export const CategoryExpenditureDonut: React.FC<CategoryExpenditureDonutProps> =
         text: `+${formatCurrency(diff)} (+${pct}%) vs ${expenseData.priorLabel}`,
         bg: 'rgba(239, 68, 68, 0.12)',
         color: '#f87171',
-        border: 'rgba(239, 68, 68, 0.25)'
+        border: 'var(--border-card)'
       };
     } else {
       return {
@@ -285,15 +285,15 @@ export const CategoryExpenditureDonut: React.FC<CategoryExpenditureDonutProps> =
                 gap: '5px',
                 padding: '0.35rem 0.65rem',
                 borderRadius: '9999px',
-                backgroundColor: 'rgba(16, 185, 129, 0.1)',
-                border: '1px solid rgba(16, 185, 129, 0.25)',
+                backgroundColor: 'var(--lavender)',
+                border: '1px solid var(--border-card)',
                 fontSize: '11px',
                 fontWeight: 700,
                 color: 'var(--color-primary)'
               }}
               title="Inner Ring: Total Income"
             >
-              <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: '#10b981' }}></span>
+              <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: 'var(--accent)' }}></span>
               <span>In: <strong>+{formatCurrency(incomeData.totalInflows)}</strong></span>
             </div>
 
@@ -304,15 +304,15 @@ export const CategoryExpenditureDonut: React.FC<CategoryExpenditureDonutProps> =
                 gap: '5px',
                 padding: '0.35rem 0.65rem',
                 borderRadius: '9999px',
-                backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                border: '1px solid rgba(239, 68, 68, 0.25)',
+                backgroundColor: 'var(--sunset)',
+                border: '1px solid var(--border-card)',
                 fontSize: '11px',
                 fontWeight: 700,
-                color: '#ef4444'
+                color: 'var(--apricot)'
               }}
-              title="Outer Ring: Total Outflows & Allocations"
+              title="Outer Ring: Total expenses"
             >
-              <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: '#ef4444' }}></span>
+              <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: 'var(--apricot)' }}></span>
               <span>Out: <strong>-{formatCurrency(expenseData.totalOutflows)}</strong></span>
             </div>
           </div>
@@ -558,7 +558,7 @@ export const CategoryExpenditureDonut: React.FC<CategoryExpenditureDonutProps> =
                     style={{
                       fontSize: '11px',
                       fontWeight: 700,
-                      color: netSurplus >= 0 ? '#10b981' : '#ef4444',
+                      color: netSurplus >= 0 ? 'var(--accent)' : 'var(--apricot)',
                       marginTop: '2px'
                     }}
                   >
@@ -572,7 +572,7 @@ export const CategoryExpenditureDonut: React.FC<CategoryExpenditureDonutProps> =
           {/* Double-Ring Visual Indicator Key */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <span style={{ width: '10px', height: '10px', borderRadius: '50%', border: '2.5px solid #ef4444', backgroundColor: 'transparent' }}></span>
+              <span style={{ width: '10px', height: '10px', borderRadius: '50%', border: '2.5px solid var(--apricot)', backgroundColor: 'transparent' }}></span>
               Outer: Outflows ({expenseData.items.length})
             </span>
             <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
@@ -618,7 +618,7 @@ export const CategoryExpenditureDonut: React.FC<CategoryExpenditureDonutProps> =
                   fontSize: '11px',
                   fontWeight: activeTab === 'inflows' ? 800 : 600,
                   backgroundColor: activeTab === 'inflows' ? 'var(--bg-card)' : 'transparent',
-                  color: activeTab === 'inflows' ? '#10b981' : 'var(--text-muted)',
+                  color: activeTab === 'inflows' ? 'var(--accent)' : 'var(--text-muted)',
                   boxShadow: activeTab === 'inflows' ? 'var(--shadow-xs)' : 'none',
                   cursor: 'pointer',
                   display: 'flex',

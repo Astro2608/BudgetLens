@@ -161,7 +161,7 @@ export const CashflowChart: React.FC<CashflowChartProps> = ({
             <SectionInfoButton
               title="Cash Flow Trend"
               description="Visualizes when and where money entered (+) vs where it left (-) across time."
-              howItWorks="Top bars represent income/inflows. Bottom bars represent living expenses & fund allocations. The background shadow indicates whether your cumulative period was in Net Profit (green) or Deficit (red)."
+              howItWorks="Top bars represent income/inflows. Bottom bars represent expenses excluding savings. The background shadow indicates whether your cumulative period was in surplus (violet) or deficit (peach)."
               example="Click on any daily bar to open the Detailed Breakdown drawer and inspect the exact dollar amounts per category on that date."
             />
           </div>
@@ -217,14 +217,14 @@ export const CashflowChart: React.FC<CashflowChartProps> = ({
               Money In (+)
             </span>
             <span style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
-              <span style={{ width: '8px', height: '8px', borderRadius: '2px', backgroundColor: '#f43f5e' }}></span>
+              <span style={{ width: '8px', height: '8px', borderRadius: '2px', backgroundColor: 'var(--apricot)' }}></span>
               Money Out (-)
             </span>
             <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>
               • View: {timeframe === '1M' ? 'Daily' : timeframe === '3M' ? 'Weekly' : timeframe === '1Y' ? 'Monthly' : 'Overall'}
             </span>
           </div>
-          <span style={{ color: cumulativeSpread >= 0 ? '#10b981' : '#f43f5e', fontWeight: 800 }}>
+          <span style={{ color: cumulativeSpread >= 0 ? 'var(--accent)' : 'var(--apricot)', fontWeight: 800 }}>
             Net Savings: {cumulativeSpread >= 0 ? '+' : '-'}{formatCurrency(Math.abs(cumulativeSpread))}
           </span>
         </div>
@@ -245,7 +245,7 @@ export const CashflowChart: React.FC<CashflowChartProps> = ({
               zIndex: 5
             }}
           >
-            <span style={{ position: 'absolute', right: '8px', top: `${50 - (scaleMax / domainMax) * 50}%`, transform: 'translateY(-50%)', color: '#10b981' }}>
+            <span style={{ position: 'absolute', right: '8px', top: `${50 - (scaleMax / domainMax) * 50}%`, transform: 'translateY(-50%)', color: 'var(--accent)' }}>
               +{formatScaleVal(scaleMax)}
             </span>
             <span style={{ position: 'absolute', right: '8px', top: `${50 - (scaleHalf / domainMax) * 50}%`, transform: 'translateY(-50%)' }}>
@@ -257,7 +257,7 @@ export const CashflowChart: React.FC<CashflowChartProps> = ({
             <span style={{ position: 'absolute', right: '8px', top: `${50 + (scaleHalf / domainMax) * 50}%`, transform: 'translateY(-50%)' }}>
               -{formatScaleVal(scaleHalf)}
             </span>
-            <span style={{ position: 'absolute', right: '8px', top: `${50 + (scaleMax / domainMax) * 50}%`, transform: 'translateY(-50%)', color: '#f43f5e' }}>
+            <span style={{ position: 'absolute', right: '8px', top: `${50 + (scaleMax / domainMax) * 50}%`, transform: 'translateY(-50%)', color: 'var(--apricot)' }}>
               -{formatScaleVal(scaleMax)}
             </span>
           </div>
@@ -299,12 +299,12 @@ export const CashflowChart: React.FC<CashflowChartProps> = ({
               >
                 <defs>
                   <linearGradient id="overlayProfitGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#10b981" stopOpacity="0.85" />
-                    <stop offset="100%" stopColor="#10b981" stopOpacity="0.15" />
+                    <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.85" />
+                    <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.15" />
                   </linearGradient>
                   <linearGradient id="overlayDeficitGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#ef4444" stopOpacity="0.15" />
-                    <stop offset="100%" stopColor="#ef4444" stopOpacity="0.85" />
+                    <stop offset="0%" stopColor="var(--apricot)" stopOpacity="0.15" />
+                    <stop offset="100%" stopColor="var(--apricot)" stopOpacity="0.85" />
                   </linearGradient>
                 </defs>
 
@@ -323,7 +323,7 @@ export const CashflowChart: React.FC<CashflowChartProps> = ({
                     key={`line-${sIdx}`}
                     points={seg.linePoints}
                     fill="none"
-                    stroke={seg.isProfit ? '#10b981' : '#ef4444'}
+                    stroke={seg.isProfit ? 'var(--accent)' : 'var(--apricot)'}
                     strokeWidth="2.5"
                     strokeLinecap="round"
                     strokeLinejoin="miter"
@@ -337,7 +337,7 @@ export const CashflowChart: React.FC<CashflowChartProps> = ({
                     cx={node.x}
                     cy={node.y}
                     r="3.5"
-                    fill={node.netVal >= 0 ? '#10b981' : '#ef4444'}
+                    fill={node.netVal >= 0 ? 'var(--accent)' : 'var(--apricot)'}
                     stroke="#ffffff"
                     strokeWidth="1.5"
                   />
@@ -608,10 +608,10 @@ export const CashflowChart: React.FC<CashflowChartProps> = ({
             {/* Outflows Card */}
             <div style={{ backgroundColor: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.25)', borderRadius: 'var(--radius-md)', padding: '1rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-                <span style={{ fontSize: '12px', fontWeight: 800, color: '#ef4444', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <span style={{ fontSize: '12px', fontWeight: 800, color: 'var(--apricot)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                   - Total Outflow
                 </span>
-                <span style={{ fontSize: '14px', fontWeight: 800, color: '#ef4444' }}>
+                <span style={{ fontSize: '14px', fontWeight: 800, color: 'var(--apricot)' }}>
                   -{formatCurrency(activeBucket.totalOutflow)}
                 </span>
               </div>
@@ -624,7 +624,7 @@ export const CashflowChart: React.FC<CashflowChartProps> = ({
                         <span style={{ width: '10px', height: '10px', borderRadius: '3px', backgroundColor: cat.color }}></span>
                         {cat.category}
                       </span>
-                      <span style={{ fontSize: '12px', fontWeight: 700, color: '#ef4444' }}>
+                      <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--apricot)' }}>
                         -{formatCurrency(cat.amount)}
                       </span>
                     </div>

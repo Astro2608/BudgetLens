@@ -1,0 +1,171 @@
+/* The landscape supplies plum shadows, lavender light and warm sunset accents.
+   Transaction categories and user-selected colors have independent meanings. */
+:root {
+  --bg-canvas:#f6f5fb;
+  --bg-card:#fff;
+  --bg-canvas-subtle:#f1eff9;
+  --bg-input:#f9f8fd;
+  --text-main:#282442;
+  --text-muted:#655f7e;
+  --text-subtle:#746e8b;
+  --border-card:#e6e2f3;
+  --border-subtle:#e5e1ef;
+  --accent:#5745b7;
+  --ink:#fff;
+  --action:#5b49bb;
+  --lavender:#ede9ff;
+  --sunset:#ffe7df;
+  --apricot:#993e32;
+  --shadow-sm:0 3px 12px #33236306,0 1px 2px #33236304;
+  --shadow-lg:0 14px 40px #39276319;
+  --shadow-xl:0 18px 70px #291d5626;
+}
+[data-theme=dark] {
+  --bg-canvas:#131221;
+  --bg-card:#201e33;
+  --bg-input:#181728;
+  --bg-canvas-subtle:#2c2943;
+  --text-main:#f6f4ff;
+  --text-muted:#c1bdd8;
+  --text-subtle:#aaa5c5;
+  --border-card:#34314d;
+  --border-subtle:#3a3654;
+  --accent:#c1b6ff;
+  --lavender:#393359;
+  --sunset:#482f41;
+  --apricot:#ffbfa9;
+  --action:#6754ce;
+  --shadow-sm:0 4px 15px #08071a19;
+}
+:root,[data-theme=dark] {
+  --color-primary:var(--accent);
+  --color-primary-hover:var(--accent);
+  --color-primary-light:var(--lavender);
+  --color-primary-border:var(--border-card);
+  --color-primary-glow:#8e78df26;
+  --ease:cubic-bezier(.22,.7,.28,1);
+  --action-fill:linear-gradient(110deg,var(--action),#7355c5);
+}
+.app-layout {
+  background:radial-gradient(ellipse at 86% 0%,#efa5b71a,transparent 31%),
+    radial-gradient(ellipse at 42% 0%,#9c89ed1f,transparent 51%),var(--bg-canvas);
+}
+.top-header {background:color-mix(in srgb,var(--bg-canvas) 82%,transparent);border-bottom-color:var(--border-card)}
+.sidebar {background:linear-gradient(170deg,var(--bg-card) 46%,color-mix(in srgb,var(--lavender) 55%,var(--bg-card)))}
+.sidebar .brand-logo-icon {background:var(--action-fill);border-radius:13px;box-shadow:0 5px 14px #6246c12b}
+.sidebar .nav-item.active {box-shadow:none}
+.sidebar .nav-item.active .material-symbols-outlined {color:var(--accent)}
+.sidebar .nav-menu {gap:3px}
+.sidebar-account {background:var(--bg-card) !important;border-radius:14px !important}
+.utility-actions,.utility-actions button,.choice-row,.choice-row button,.quick-entry h2,.plan-grid h2,.quick-fields button {
+  display:flex;align-items:center;gap:8px
+}
+.utility-actions button,.mobile-nav,.header-main-bar .theme-toggle-btn,.choice-row button,.reset-account {
+  font:600 13px var(--font-family);
+  color:var(--text-muted);border:1px solid var(--border-card);background:var(--bg-card);cursor:pointer;
+  min-height:39px;padding:8px 13px;border-radius:12px
+}
+.header-main-bar .theme-toggle-btn span:first-child,.local-label svg {color:var(--accent) !important}
+.action,.cash-actions button:last-child,.empty-panel button,.welcome-body .start-import,.btn-primary {
+  background:var(--action-fill);color:var(--ink);border:1px solid transparent;
+  box-shadow:0 4px 12px #49389a1c;cursor:pointer;border-radius:12px;font-weight:700
+}
+.btn-primary:hover,.cash-actions button:hover,.empty-panel button:hover {transform:none}
+.overview .cash-summary,.quick-entry,.plan-settings,.highlights section {
+  background:linear-gradient(140deg,color-mix(in srgb,var(--lavender) 23%,var(--bg-card)),var(--bg-card) 56%);
+}
+.cash-summary > small:before {background:var(--accent)}
+.cash-summary > small[data-save=failed]:before {background:var(--apricot)}
+.totals svg,.activity svg,.activity .reserve {background:var(--lavender);color:var(--accent)}
+.totals div+div svg,.activity .negative {background:var(--sunset);color:var(--apricot)}
+.rank div {background:var(--bg-canvas-subtle)}
+.quick-entry,.plan-settings,.plan-grid>.outlook {
+  border-radius:22px;padding:clamp(20px,2vw,30px);border:1px solid var(--border-card);
+  display:grid;align-content:start;gap:15px;box-shadow:var(--shadow-sm);min-width:0
+}
+.quick-entry h2,.plan-grid h2 {font-size:16px;letter-spacing:-.4px}
+.quick-entry h2 svg,.plan-settings svg {color:var(--accent)}
+.quick-fields {display:grid;grid-template-columns:1fr 1.4fr 1.2fr 1fr auto;gap:10px}
+.quick-fields button {justify-content:center;padding:12px 18px}
+.quick-fields input,.plan-settings input {
+  font:550 14px var(--font-family);padding:12px;min-width:0;color:var(--text-main);
+  background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:11px;
+}
+[data-theme=dark] .quick-fields input,[data-theme=dark] input[type=date] {color-scheme:dark}
+.quick-fields input::placeholder,.plan-settings input::placeholder {color:var(--text-subtle)}
+.choice-row {flex-wrap:wrap}
+.choice-row button {min-height:34px;font-size:12px;border-radius:10px;padding:7px 12px}
+.choice-row i {display:block;width:9px;height:9px;border-radius:50%;flex:none}
+.choice-row button[aria-pressed=true] {
+  color:var(--accent);background:var(--lavender);border-color:color-mix(in srgb,var(--accent) 48%,transparent)
+}
+.category-options {max-height:150px;overflow:auto;padding:4px}
+.reset-account {color:var(--apricot);margin:8px 24px;align-self:flex-start}
+.plan-grid {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.plan-settings p,.plan-settings time {color:var(--text-muted);font-size:13px;line-height:1.6}
+.plan-settings label,.plan-settings h3 {font-size:13px;font-weight:700}
+.plan-settings input {width:150px}
+.plan-grid .outlook {isolation:isolate;position:relative;overflow:hidden;color:white;align-content:center;background:#342d72}
+.plan-grid .outlook:before {background:linear-gradient(90deg,#2a215fea,#30276e80 65%,transparent)}
+.plan-grid .outlook strong {font-size:clamp(26px,2.6vw,42px);overflow-wrap:anywhere}
+.upcoming {grid-column:1/-1}
+.upcoming>div {display:flex;gap:15px;align-items:center;font-size:14px}
+.upcoming b {margin-left:auto}
+.plan-link {
+  position:absolute;bottom:30px;right:24px;cursor:pointer;border:1px solid #ffffff55;border-radius:12px;
+  padding:9px 13px;background:#302661ac;color:white;font-size:12px;font-weight:650
+}
+button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible {
+  outline:2px solid var(--accent) !important;outline-offset:2px
+}
+.outlook button:focus-visible {outline-color:white !important}
+@media(hover:hover) {
+  .choice-row button:hover,.utility-actions button:hover,.theme-toggle-btn:hover,.mobile-nav:hover {background:var(--lavender) !important;color:var(--accent)}
+  .action:hover,.btn-primary:hover,.cash-actions button:hover,.sample:hover,.start-import:hover {filter:brightness(1.07);box-shadow:0 5px 14px #6141ac24}
+  .plan-link:hover {background:#2c235e}
+  .activity:hover svg {scale:1.06}
+  .highlights a:hover svg {translate:3px 0}
+}
+@media(prefers-reduced-motion:no-preference){
+  button,.nav-item,.activity svg,.highlights a svg,input,select {
+    transition:background-color 160ms var(--ease),border-color 160ms var(--ease),color 160ms var(--ease),box-shadow 180ms var(--ease),filter 160ms var(--ease),translate 170ms var(--ease),scale 130ms var(--ease)
+  }
+  button:enabled:active,.nav-item:active {scale:.976;transition-duration:70ms}
+  .horizon g {transition:transform 480ms var(--ease)}
+  .flight-line {animation:flight 480ms var(--ease)}
+  .outlook strong {animation:settle 220ms var(--ease)}
+  .workspace-content>div[id],.plan-grid,.welcome-panel,.review-summary,.undo-import,.menu-open .sidebar {animation:settle 210ms var(--ease)}
+  .rank i {transition:width 360ms var(--ease)}
+  .scenarios button[aria-pressed=true] {animation:select-pace 170ms var(--ease)}
+}
+@keyframes settle {from {opacity:.4;translate:0 5px} to {opacity:1;translate:0 0}}
+@keyframes flight {from {stroke-dashoffset:24;opacity:.2} to {stroke-dashoffset:0;opacity:.8}}
+@keyframes select-pace {from {scale:.96} to {scale:1}}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after {animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important}
+}
+@media(max-width:1100px){
+  .quick-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .plan-grid {grid-template-columns:1fr}
+  .quick-fields .action {grid-column:1/-1}
+}
+@media(max-width:1510px){.plan-link{position:static;order:5}}
+@media(max-width:570px){
+  .utility-actions button,.mobile-nav {padding:8px}
+  .utility-actions span {display:none}
+  .header-main-bar {gap:5px}
+  .account-switcher-trigger>div:nth-child(2)>span:first-child {max-width:21vw !important}
+  .plan-link {position:static;order:5}
+  .quick-fields input {font-size:13px;padding:9px}
+  .quick-fields input[type=date] {max-width:100%;width:100%}
+  .quick-fields {grid-template-columns:1fr}
+  .plan-grid .outlook {min-height:265px}
+}
+
+.weekly {display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:17px 24px;border:1px solid var(--border-card);border-radius:17px;background:linear-gradient(105deg,var(--lavender),var(--bg-card));font-size:13px}
+.weekly div {flex:1;min-width:min(245px,100%)}
+.weekly p {margin-top:4px;line-height:1.6;color:var(--text-muted)}
+.weekly svg,.weekly button {color:var(--accent)}
+.weekly button {padding:9px 11px;background:var(--bg-card);border:1px solid var(--border-subtle);font-weight:650;border-radius:10px;cursor:pointer}
+.weekly button:last-child {border-color:transparent;color:var(--text-muted);background:none}
+.weekly button:hover {color:var(--accent);background:var(--lavender)}

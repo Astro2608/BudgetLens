@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import { calculateMonthlyTargetPayment } from '../utils/loanAmortization';
+import React, { useState } from 'react';
 import { TransactionType, CategoryKey, Transaction, CategoryConfig, Loan } from '../types/finance';
 import { DEFAULT_CATEGORY_CONFIGS } from '../config/categoryConfig';
 import { useCurrency } from '../context/CurrencyContext';
@@ -112,23 +113,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const allocationDifference = Math.round((currentTotalAmount - totalAllocated) * 100) / 100;
 
   // Smart suggestion: detect if entered expense matches any loan's monthly installment (±$2.00)
-  const suggestedLoan = useMemo(() => {
-    if (type !== 'expense' || !currentTotalAmount || loans.length === 0) return null;
-    return loans.find(l => {
-      if (selectedLoanIds.includes(l.id)) return false;
-      const monthlyRate = ((l.interestRate || 0) / 100) / 12;
-      const target = l.fixedMonthlyPayment && l.fixedMonthlyPayment > 0
-        ? l.fixedMonthlyPayment
-        : (() => {
-            const term = l.termMonths || 12;
-            if (monthlyRate === 0) return l.initialPrincipal / term;
-            const factor = Math.pow(1 + monthlyRate, term);
-            const pmt = (l.initialPrincipal * monthlyRate * factor) / (factor - 1);
-            return isNaN(pmt) || !isFinite(pmt) ? l.initialPrincipal / term : pmt;
-          })();
-      return Math.abs(currentTotalAmount - target) <= 2;
-    });
-  }, [type, currentTotalAmount, loans, selectedLoanIds]);
+  const suggestedLoan = type === 'expense' && currentTotalAmount > 0
+    ? loans.find(loan => !selectedLoanIds.includes(loan.id)
+      && Math.abs(currentTotalAmount - calculateMonthlyTargetPayment(loan)) <= 2)
+    : undefined;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -156,7 +144,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       title: title.trim() || 'Untitled Transaction',
       description: description.trim() || undefined,
       amount: numAmt,
-      type,
+      type: categoryConfigs[category]?.type === 'savings' ? 'savings' : type,
       category,
       date,
       isRecurring,
@@ -214,8 +202,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 width: '36px',
                 height: '36px',
                 borderRadius: 'var(--radius-md)',
-                backgroundColor: type === 'expense' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(16, 185, 129, 0.15)',
-                color: type === 'expense' ? '#ef4444' : 'var(--color-primary)',
+                backgroundColor: type === 'expense' ? 'var(--sunset)' : 'var(--lavender)',
+                color: type === 'expense' ? 'var(--apricot)' : 'var(--color-primary)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -259,7 +247,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               type="button"
               onClick={() => {
                 setType('expense');
-                if (category === 'Salary') setCategory('Food');
+                if (categoryConfigs[category]?.type === 'income') setCategory('General');
               }}
               style={{
                 flex: 1,
@@ -274,7 +262,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 justifyContent: 'center',
                 gap: '0.375rem',
                 backgroundColor: type === 'expense' ? 'var(--bg-card)' : 'transparent',
-                color: type === 'expense' ? '#ef4444' : 'var(--text-muted)',
+                color: type === 'expense' ? 'var(--apricot)' : 'var(--text-muted)',
                 boxShadow: type === 'expense' ? 'var(--shadow-xs)' : 'none',
                 transition: 'all 150ms ease'
               }}
@@ -335,7 +323,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           </div>
 
           {/* Amount and Category */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '0.75rem' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
               <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>Amount ({currencyCode})</label>
               <input
@@ -356,6 +344,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   borderRadius: '10px',
                   border: '1px solid var(--border-subtle)',
                   backgroundColor: 'var(--bg-input)',
+                  color: 'var(--text-main)',
                   fontSize: '14px',
                   fontWeight: 800,
                   outline: 'none'
@@ -365,23 +354,14 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
               <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>Category</label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value as CategoryKey)}
-                style={{
-                  padding: '10px 12px',
-                  borderRadius: '10px',
-                  border: '1px solid var(--border-subtle)',
-                  backgroundColor: 'var(--bg-input)',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  outline: 'none'
-                }}
-              >
-                {categories.filter(c => type === 'income' ? c.type === 'income' : c.type !== 'income').map((c) => (
-                  <option key={c.key} value={c.key}>{c.label}</option>
-                ))}
-              </select>
+              <div className="choice-row category-options" role="group" aria-label="Category">
+                {categories.filter(c => type === 'income' ? c.type === 'income' : c.type !== 'income').map(c =>
+                  <button type="button" key={c.key} aria-pressed={category === c.key}
+                    onClick={() => { setCategory(c.key); setType(c.type === 'savings' ? 'expense' : c.type); }}>
+                    <i style={{background:c.color}}/>{c.label}
+                  </button>)}
+              </div>
+
             </div>
           </div>
 
@@ -410,7 +390,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 type="button"
                 onClick={() => handleToggleLoan(suggestedLoan.id)}
                 style={{
-                  backgroundColor: '#7c3aed',
+                  background: 'var(--action-fill)',
                   color: 'white',
                   border: 'none',
                   padding: '5px 12px',
@@ -594,7 +574,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px', paddingTop: '4px', borderTop: '1px dashed #cbd5e1', fontSize: '10.5px', fontWeight: 700 }}>
                     <span style={{ color: '#64748b' }}>Allocated:</span>
-                    <span style={{ color: Math.abs(allocationDifference) < 0.05 ? '#10b981' : '#f59e0b' }}>
+                    <span style={{ color: Math.abs(allocationDifference) < 0.05 ? 'var(--accent)' : 'var(--apricot)' }}>
                       {formatCurrency(totalAllocated)} / {formatCurrency(currentTotalAmount)}
                     </span>
                   </div>

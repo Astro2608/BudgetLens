@@ -5,7 +5,7 @@ import { parseBankCSV, CSVParseResult } from '../utils/csvParser';
 import { parseBankPDF } from '../utils/pdfParser';
 import { parseMarkdownTable } from '../utils/mdParser';
 import { parseFreeformText, parseFreeformSync } from '../utils/freeformParser';
-import { CATEGORY_LIST } from '../config/categoryConfig';
+import { reviewBatch } from '../utils/importReview.ts';
 import { useCurrency } from '../context/CurrencyContext';
 import { useAccounts } from '../context/AccountContext';
 import { SectionInfoButton } from './SectionInfoButton';
@@ -45,7 +45,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
   const [isParsing, setIsParsing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [parseResult, setParseResult] = useState<CSVParseResult | null>(null);
-  const [modalTransactions, setModalTransactions] = useState<Transaction[]>([]);
+  const [modalTransactions, updateRows] = useState<Transaction[]>([]);
   const [filterType, setFilterType] = useState<'all' | 'income' | 'expense' | 'recurring' | 'duplicate' | 'review'>('all');
   const [confirmDuplicatesModal, setConfirmDuplicatesModal] = useState(false);
   const [showVerifyConfirmModal, setShowVerifyConfirmModal] = useState(false);
@@ -116,7 +116,9 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
 
       setParseResult(result);
       setModalTransactions(detected);
-      setFilterType('all');
+      setBeforeChange(null);
+      const { flagged } = reviewBatch(detected, existingTransactions, activeConfigs);
+      setFilterType(flagged.size && flagged.size < detected.length ? 'review' : 'all');
       setConfirmDuplicatesModal(false);
       setShowVerifyConfirmModal(false);
 
@@ -167,7 +169,9 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
       const detected = detectRecurringTransactions(result.transactions, existingTransactions);
       setParseResult(result);
       setModalTransactions(detected);
-      setFilterType('all');
+      setBeforeChange(null);
+      const { flagged } = reviewBatch(detected, existingTransactions, activeConfigs);
+      setFilterType(flagged.size && flagged.size < detected.length ? 'review' : 'all');
       setConfirmDuplicatesModal(false);
       setShowVerifyConfirmModal(false);
       setFreeformText('');
@@ -310,13 +314,13 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
   // Change category of a row
   const handleChangeCategory = (id: string, newCat: CategoryKey) => {
     setModalTransactions((prev) =>
-      prev.map((tx) => (tx.id === id ? { ...tx, category: newCat } : tx))
+      prev.map((tx) => (tx.id === id ? { ...tx, category: newCat, type: activeConfigs[newCat]?.type ?? tx.type } : tx))
     );
   };
 
   // Remove a row
   const handleDeleteRow = (id: string) => {
-    setModalTransactions((prev) => prev.filter((tx) => tx.id !== id));
+    replaceBatch(modalTransactions.filter(tx => tx.id !== id));
   };
 
   // Invert all transaction types
@@ -334,25 +338,27 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
     );
   };
 
-  // Detect duplicate transactions matching existing ledger
-  const duplicateIds = new Set<string>();
-  modalTransactions.forEach((tx) => {
-    const isDup = existingTransactions.some(
-      (ext) =>
-        ext.date === tx.date &&
-        Math.abs(Number(ext.amount) - Number(tx.amount)) < 0.01 &&
-        ext.type === tx.type
-    );
-    if (isDup) {
-      duplicateIds.add(tx.id);
-    }
-  });
+  const { duplicates: duplicateIds, suggestions, flagged } = useMemo(
+    () => reviewBatch(modalTransactions, existingTransactions, activeConfigs),
+    [modalTransactions, existingTransactions, activeConfigs]
+  );
+  const [beforeChange, setBeforeChange] = useState<Transaction[] | null>(null);
+  const setModalTransactions: typeof updateRows = next => {
+    setBeforeChange(null);
+    updateRows(next);
+  };
+  const replaceBatch = (rows: Transaction[]) => {
+    setBeforeChange(modalTransactions);
+    updateRows(rows);
+    setConfirmDuplicatesModal(false);
+    setFilterType('all');
+  };
 
   const duplicateCount = duplicateIds.size;
 
   // 1-Click Exclude all duplicates
   const handleExcludeAllDuplicates = () => {
-    setModalTransactions((prev) => prev.filter((tx) => !duplicateIds.has(tx.id)));
+    replaceBatch(modalTransactions.filter(tx => !duplicateIds.has(tx.id)));
     setConfirmDuplicatesModal(false);
   };
 
@@ -361,7 +367,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
     .reduce((sum, t) => sum + t.amount, 0);
 
   const computedTotalExpense = modalTransactions
-    .filter((t) => t.type === 'expense')
+    .filter((t) => t.type === 'expense' && t.category !== 'Savings')
     .reduce((sum, t) => sum + t.amount, 0);
 
   const netCashflow = computedTotalIncome - computedTotalExpense;
@@ -371,12 +377,16 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
   const recurringCount = modalTransactions.filter((t) => t.isRecurring).length;
   const discrepancyCount = modalTransactions.filter((t) => t.balanceMismatch).length;
 
-  const needsReview = (tx: Transaction) =>
-    tx.balanceMismatch || duplicateIds.has(tx.id) || !activeConfigs[tx.category] || tx.category === 'General';
-  const reviewCount = modalTransactions.filter(needsReview).length;
+  const reviewCount = flagged.size;
+
+  useEffect(() => {
+    if ((filterType === 'review' && !reviewCount) || (filterType === 'duplicate' && !duplicateCount)) {
+      setFilterType('all');
+    }
+  }, [filterType, reviewCount, duplicateCount]);
 
   const filteredModalTransactions = modalTransactions.filter((t) => {
-    if (filterType === 'review') return needsReview(t);
+    if (filterType === 'review') return flagged.has(t.id);
     if (filterType === 'income') return t.type === 'income';
     if (filterType === 'expense') return t.type === 'expense';
     if (filterType === 'recurring') return Boolean(t.isRecurring);
@@ -455,7 +465,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <h3 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                Bulk Import E-Statements & Files
+                Import activity
               </h3>
               <SectionInfoButton
                 title="Universal Statement Import"
@@ -851,7 +861,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
           shield_with_heart
         </span>
         <p style={{ fontSize: '12px', color: '#475569', lineHeight: 1.45, margin: 0 }}>
-          <strong style={{ color: '#0f172a' }}>100% Offline & Universal:</strong> Statements & Markdown tables are parsed locally in your browser. All duplicate amounts on identical dates are cross-checked against your ledger to safeguard your balance.
+          <strong style={{ color: '#0f172a' }}>Processed on this device.</strong> We flag matching titles, dates, amounts and transaction types in this batch and your ledger.
         </p>
       </div>
 
@@ -926,7 +936,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <h3 style={{ fontSize: '1.125rem', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                      Review & Reclassify Extracted Records
+                      Review transactions
                     </h3>
                     {(() => {
                       const badge = getFormatBadge(parseResult.fileName);
@@ -1089,10 +1099,10 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                   </span>
                   <div>
                     <span style={{ fontSize: '12px', fontWeight: 800, color: '#92400e' }}>
-                      Duplicate Match Warning: {duplicateCount} item(s) already exist in your ledger!
+                      {duplicateCount} possible duplicate(s)
                     </span>
                     <p style={{ fontSize: '11px', color: '#b45309', margin: '2px 0 0 0' }}>
-                      Identical dates & amounts matched existing ledger transactions. Exclude them to prevent inflated expenses.
+                      Same title, date, amount and type in this batch or ledger. Check before excluding.
                     </p>
                   </div>
                 </div>
@@ -1291,6 +1301,17 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
               </span>
             </div>
 
+            <div className="review-summary">
+              <span>{modalTransactions.length-reviewCount} unflagged · {reviewCount} to check</span>
+              {suggestions.size > 0 && <button onClick={() => replaceBatch(modalTransactions.map(row =>
+                suggestions.has(row.id) ? {...row, category: suggestions.get(row.id)!} : row
+              ))}>Apply {suggestions.size} category suggestions</button>}
+              {beforeChange && <button onClick={() => {
+                setModalTransactions(beforeChange);
+                setBeforeChange(null);
+                setFilterType('all');
+              }}>Undo last batch change</button>}
+            </div>
             {/* Scrollable Preview Table */}
             <div
               style={{
@@ -1701,7 +1722,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                               <span className="material-symbols-outlined" style={{ fontSize: '12px' }}>
                                 {isIncome ? 'arrow_downward' : 'arrow_upward'}
                               </span>
-                              <span>{isIncome ? 'Income (+)' : 'Expense (-)'}</span>
+                              <span>{isIncome ? 'Income (+)' : tx.type === 'savings' ? 'Savings' : 'Expense (-)'}</span>
                             </button>
                           </td>
 
@@ -1721,12 +1742,17 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                                 maxWidth: '120px'
                               }}
                             >
-                              {CATEGORY_LIST.map((c) => (
+                              {Object.values(activeConfigs).map((c) => (
                                 <option key={c.key} value={c.key}>
                                   {c.label}
                                 </option>
                               ))}
                             </select>
+                            {suggestions.has(tx.id) && <button className="suggestion"
+                              title="Suggested from matching expenses in this account"
+                              onClick={() => handleChangeCategory(tx.id, suggestions.get(tx.id)!)}>
+                              Use {activeConfigs[suggestions.get(tx.id)!].label}
+                            </button>}
                           </td>
 
                           {/* Amount with Double-Click Inline Edit */}
@@ -1798,7 +1824,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                                   </span>
                                 )}
                                 <span>
-                                  {isIncome ? '+' : '-'}{formatCurrency(tx.amount)}
+                                  {isIncome ? '+' : tx.type === 'savings' ? '' : '-'}{formatCurrency(tx.amount)}
                                 </span>
                                 <span
                                   className="material-symbols-outlined"
@@ -1959,7 +1985,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                   disabled={modalTransactions.length === 0}
                 >
                   <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>add_task</span>
-                  <span>Import {modalTransactions.length} Transactions into Ledger</span>
+                  <span>Import {modalTransactions.length} {modalTransactions.length === 1 ? 'transaction' : 'transactions'}</span>
                 </button>
               </div>
             </div>
@@ -2110,6 +2136,8 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
           fileName={parseResult.fileName}
           onApplyMapping={(mappedTxs) => {
             const detected = detectRecurringTransactions(mappedTxs, existingTransactions);
+            setBeforeChange(null);
+            setFilterType('all');
             setModalTransactions(detected);
           }}
         />
