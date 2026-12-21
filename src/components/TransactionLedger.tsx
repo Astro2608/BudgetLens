@@ -863,7 +863,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
                   borderRadius: 'var(--radius-lg)',
                   backgroundColor: 'var(--bg-card)',
                   transition: 'all 150ms ease',
-                  borderBottom: '1px solid #f1f5f9'
+                  borderBottom: '1px solid var(--border-subtle)'
                 }}
               >
                 {/* Left: Icon & Details */}

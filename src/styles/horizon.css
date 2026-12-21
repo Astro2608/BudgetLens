@@ -1,24 +1,23 @@
-/* The landscape supplies plum shadows, lavender light and warm sunset accents.
-   Transaction categories and user-selected colors have independent meanings. */
+/* Theme surfaces follow the runway landscape. Transaction category colors are independent. */
 :root {
-  --bg-canvas:#f6f5fb;
+  --bg-canvas:#f3f8fc;
   --bg-card:#fff;
-  --bg-canvas-subtle:#f1eff9;
-  --bg-input:#f9f8fd;
-  --text-main:#282442;
-  --text-muted:#655f7e;
-  --text-subtle:#746e8b;
-  --border-card:#e6e2f3;
-  --border-subtle:#e5e1ef;
-  --accent:#5745b7;
+  --bg-canvas-subtle:#e7f1f8;
+  --bg-input:#f5faff;
+  --text-main:#173b56;
+  --text-muted:#465f74;
+  --text-subtle:#516a7c;
+  --border-card:#d7e6ef;
+  --border-subtle:#ccdfe9;
+  --accent:#24628d;
   --ink:#fff;
-  --action:#5b49bb;
-  --lavender:#ede9ff;
-  --sunset:#ffe7df;
-  --apricot:#993e32;
-  --shadow-sm:0 3px 12px #33236306,0 1px 2px #33236304;
-  --shadow-lg:0 14px 40px #39276319;
-  --shadow-xl:0 18px 70px #291d5626;
+  --action:#28658f;
+  --lavender:#e2f1fb;
+  --sunset:#fff1ce;
+  --apricot:#8c4d2e;
+  --shadow-sm:0 3px 12px #24496906,0 1px 2px #24496904;
+  --shadow-lg:0 14px 40px #24496919;
+  --shadow-xl:0 18px 70px #24496926;
 }
 [data-theme=dark] {
   --bg-canvas:#131221;
@@ -189,4 +188,43 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 @media(prefers-reduced-motion:no-preference) {
   .time-track div {transition:width 120ms ease-out}
   .time-track i {transition:left 180ms ease-out}
+}
+
+[data-theme=light] {
+  --action-fill:linear-gradient(110deg,var(--action),#30799d);
+  --color-primary-glow:#468ebd26;
+}
+[data-theme=light] .app-layout {
+  background:radial-gradient(ellipse at 96% 0%,#fff0c7a6,transparent 43%),
+    radial-gradient(ellipse at 48% 0%,#d7eefbc9,transparent 65%),var(--bg-canvas);
+}
+[data-theme=light] .sidebar .brand-logo-icon {box-shadow:0 5px 14px #24628d30}
+[data-theme=light] .overview .outlook,
+[data-theme=light] .plan-grid .outlook {color:#173b56;background:#d4ebf8}
+[data-theme=light] .outlook::before {
+  background:linear-gradient(90deg,#edf8ff 0%,#edf8fff7 28%,#eaf6fbcf 51%,transparent 78%);
+}
+[data-theme=light] .outlook p {text-shadow:none}
+[data-theme=light] .outlook .plan-link,
+[data-theme=light] .outlook .sample {
+  background:#f7fcfff5;color:#19517c;border:1px solid #b8d5e8;
+}
+[data-theme=light] .outlook .scenarios {
+  background:#f7fcffe8;border:1px solid #b8d5e8;
+}
+[data-theme=light] .outlook .scenarios button,
+[data-theme=light] .outlook .exit-demo {color:#19517c}
+[data-theme=light] .outlook .scenarios button[aria-pressed=true],
+[data-theme=light] .outlook button:hover {background-color:#dceefa}
+[data-theme=light] .outlook button:focus-visible {outline-color:#24628d !important}
+[data-theme=light] .purchase-view .time-comparison {background:#f8fcfff2;border-color:#bad7e9}
+[data-theme=light] .time-comparison span {color:#744e1d}
+[data-theme=light] .time-track {background:#f0cf88}
+[data-theme=light] .time-track div {background:#6da9cc}
+[data-theme=light] .time-track i {background:#173b56;box-shadow:none}
+[data-theme=light] .welcome-sky button {color:#173b56;background:#f7fcffed}
+@media(max-width:570px) {
+  [data-theme=light] .outlook::before {
+    background:linear-gradient(90deg,#eff9fff7,#edf8ffdf 54%,#edf8ff44);
+  }
 }

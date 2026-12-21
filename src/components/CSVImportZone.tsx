@@ -1422,7 +1422,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                           key={tx.id || idx}
                           style={{
                             backgroundColor: isDuplicate ? '#fffbeb' : idx % 2 === 0 ? '#ffffff' : '#fafbfc',
-                            borderBottom: '1px solid #f1f5f9'
+                            borderBottom: '1px solid var(--border-subtle)'
                           }}
                         >
                           {/* Date with Double-Click Inline Edit */}

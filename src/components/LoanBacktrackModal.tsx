@@ -284,7 +284,7 @@ export const LoanBacktrackModal: React.FC<LoanBacktrackModalProps> = ({
             alignItems: 'center',
             fontSize: '11.5px',
             padding: '4px 2px',
-            borderBottom: '1px solid #e2e8f0'
+            borderBottom: '1px solid var(--border-subtle)'
           }}
         >
           <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontWeight: 700, color: '#334155' }}>
