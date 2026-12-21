@@ -153,7 +153,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </div>
       <div className="sidebar-account" style={{ margin: '0 0.75rem 1rem 0.75rem', padding: '0.625rem 0.875rem', borderRadius: 'var(--radius-md)', backgroundColor: 'var(--bg-canvas-subtle)', border: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}
-        title={`Active Vault: ${activeAccount.name} (${activeAccount.currency}) - 100% offline private storage`}>
+        title={`Active Vault: ${activeAccount.name} (${activeAccount.currency}) - Stored in this browser profile`}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 }}>
           <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: activeAccount.color || '#10b981', display: 'inline-block', flexShrink: 0 }} />
           <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{activeAccount.name}</span>

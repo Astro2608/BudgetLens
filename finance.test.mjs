@@ -32,3 +32,23 @@ test('both savings representations stay out of expense charts and runway', () =>
     assert.equal(generateChartBuckets(rows, period).reduce((sum,b) => sum+b.totalOutflow,0),100);
   }
 });
+
+test('historical charts include leap day, month boundaries and their latest ledger day', () => {
+  const rows = [{...expense, date:'2024-03-01'}, {...income, date:'2024-02-29'}, {...expense, date:'2024-02-01'}];
+  for (const period of ['1M','3M','1Y','ALL']) {
+    const bins = generateChartBuckets(rows, period);
+    assert.equal(bins.at(-1).endDate, '2024-03-01');
+    assert.equal(bins.reduce((sum,b) => sum+b.totalOutflow,0), 200);
+    assert.equal(bins.reduce((sum,b) => sum+b.totalInflow,0), 500);
+  }
+  assert.equal(generateChartBuckets(rows, '1Y').at(-2).totalInflow, 500);
+  assert.equal(generateChartBuckets(rows, '1M')[0].startDate, '2024-02-01');
+});
+
+test('all time includes old years and groups repeated categories without losing amounts', () => {
+  const bins = generateChartBuckets([{...income,date:'1980-03-31'}, expense, expense], 'ALL');
+  assert.deepEqual(bins.map(b => b.label), ['1980','2025']);
+  assert.equal(bins[0].totalInflow, 500);
+  assert.equal(bins[1].outflowCategories[0].amount, 200);
+  assert.deepEqual(generateChartBuckets([], 'ALL'), []);
+});

@@ -1,3 +1,4 @@
+import { validAmount, splitAmount } from '../utils/entryAmount';
 import { calculateMonthlyTargetPayment } from '../utils/loanAmortization';
 import React, { useState } from 'react';
 import { TransactionType, CategoryKey, Transaction, CategoryConfig, Loan } from '../types/finance';
@@ -25,7 +26,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState<CategoryKey>('General');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(() => new Date(Date.now() - new Date().getTimezoneOffset()*60000).toISOString().slice(0,10));
 
   // Loan allocations
   const [selectedLoanIds, setSelectedLoanIds] = useState<string[]>([]);
@@ -50,56 +51,22 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
   const currentTotalAmount = parseFloat(amount) || 0;
 
+  const distribute = (ids: string[], equal = false) => {
+    const shares = loans.filter(loan => ids.includes(loan.id)).map(loan => ({
+      id: loan.id,
+      weight: equal ? 1 : loan.fixedMonthlyPayment || loan.initialPrincipal / (loan.termMonths || 12),
+    }));
+    setAllocations(splitAmount(currentTotalAmount,currencyCode,shares));
+  };
+
   const handleToggleLoan = (loanId: string) => {
-    setSelectedLoanIds(prev => {
-      let next: string[];
-      if (prev.includes(loanId)) {
-        next = prev.filter(id => id !== loanId);
-      } else {
-        next = [...prev, loanId];
-      }
-
-      if (next.length === 0) {
-        setAllocations({});
-      } else if (next.length === 1) {
-        setAllocations({ [next[0]]: currentTotalAmount });
-      } else {
-        const activeLoans = loans.filter(l => next.includes(l.id));
-        const totalMonthly = activeLoans.reduce((sum, l) => sum + (l.fixedMonthlyPayment || (l.initialPrincipal / (l.termMonths || 12))), 0);
-        const newAlloc: Record<string, number> = {};
-        activeLoans.forEach(l => {
-          const monthly = l.fixedMonthlyPayment || (l.initialPrincipal / (l.termMonths || 12));
-          const ratio = totalMonthly > 0 ? (monthly / totalMonthly) : (1 / activeLoans.length);
-          newAlloc[l.id] = Math.round(currentTotalAmount * ratio * 100) / 100;
-        });
-        setAllocations(newAlloc);
-      }
-      return next;
-    });
+    const next = selectedLoanIds.includes(loanId)
+      ? selectedLoanIds.filter(id => id !== loanId) : [...selectedLoanIds, loanId];
+    setSelectedLoanIds(next);
+    distribute(next);
   };
-
-  const handleAutoSplitRatio = () => {
-    if (selectedLoanIds.length === 0) return;
-    const activeLoans = loans.filter(l => selectedLoanIds.includes(l.id));
-    const totalMonthly = activeLoans.reduce((sum, l) => sum + (l.fixedMonthlyPayment || (l.initialPrincipal / (l.termMonths || 12))), 0);
-    const newAlloc: Record<string, number> = {};
-    activeLoans.forEach(l => {
-      const monthly = l.fixedMonthlyPayment || (l.initialPrincipal / (l.termMonths || 12));
-      const ratio = totalMonthly > 0 ? (monthly / totalMonthly) : (1 / activeLoans.length);
-      newAlloc[l.id] = Math.round(currentTotalAmount * ratio * 100) / 100;
-    });
-    setAllocations(newAlloc);
-  };
-
-  const handleSplitEqually = () => {
-    if (selectedLoanIds.length === 0) return;
-    const splitVal = Math.round((currentTotalAmount / selectedLoanIds.length) * 100) / 100;
-    const newAlloc: Record<string, number> = {};
-    selectedLoanIds.forEach(id => {
-      newAlloc[id] = splitVal;
-    });
-    setAllocations(newAlloc);
-  };
+  const handleAutoSplitRatio = () => distribute(selectedLoanIds);
+  const handleSplitEqually = () => distribute(selectedLoanIds,true);
 
   const handleAllocationChange = (loanId: string, val: string) => {
     const num = parseFloat(val) || 0;
@@ -121,7 +88,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const numAmt = parseFloat(amount);
-    if (isNaN(numAmt) || numAmt <= 0) return;
+    if (!validAmount(numAmt,currencyCode) || (selectedLoanIds.length && allocationDifference !== 0)) return;
 
     const tags: string[] = [];
     if (selectedLoanIds.length > 0) {
@@ -141,7 +108,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     const mergedTags = Array.from(new Set([...tags, ...selectedTags, ...parsedCustom]));
 
     onAddTransaction({
-      title: title.trim() || 'Untitled Transaction',
+      title: title.trim() || activeCatConfig?.label || category,
       description: description.trim() || undefined,
       amount: numAmt,
       type: categoryConfigs[category]?.type === 'savings' ? 'savings' : type,
@@ -275,6 +242,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               onClick={() => {
                 setType('income');
                 setCategory('Salary');
+                setSelectedLoanIds([]);
+                setAllocations({});
               }}
               style={{
                 flex: 1,
@@ -301,10 +270,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
           {/* Title */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>Description / Title</label>
+            <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>Title (optional)</label>
             <input
               type="text"
-              required
+              aria-label="Title (optional)"
               placeholder={type === 'expense' ? "e.g. FairPrice, Din Tai Fung, MOE Loan GIRO" : "e.g. Monthly Salary, Freelance Design"}
               value={title}
               onChange={(e) => {
@@ -328,7 +297,11 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>Amount ({currencyCode})</label>
               <input
                 type="number"
-                step="0.01"
+                autoFocus
+                aria-label={'Amount in ' + currencyCode}
+                inputMode={currencyCode === 'JPY' ? 'numeric' : 'decimal'}
+                min={currencyCode === 'JPY' ? 1 : 0.01}
+                step={currencyCode === 'JPY' ? 1 : 0.01}
                 required
                 placeholder="0.00"
                 value={amount}
@@ -357,7 +330,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               <div className="choice-row category-options" role="group" aria-label="Category">
                 {categories.filter(c => type === 'income' ? c.type === 'income' : c.type !== 'income').map(c =>
                   <button type="button" key={c.key} aria-pressed={category === c.key}
-                    onClick={() => { setCategory(c.key); setType(c.type === 'savings' ? 'expense' : c.type); }}>
+                    onClick={() => { if (c.type !== 'expense') { setSelectedLoanIds([]); setAllocations({}); } setCategory(c.key); setType(c.type === 'savings' ? 'expense' : c.type); }}>
                     <i style={{background:c.color}}/>{c.label}
                   </button>)}
               </div>
@@ -546,12 +519,12 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '8px', paddingTop: '8px', borderTop: '1px solid #e2e8f0' }}>
                   {loans.filter(l => selectedLoanIds.includes(l.id)).map(loan => (
                     <div key={loan.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                      <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#1e293b' }}>{loan.name}</span>
+                      <span style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-main)' }}>{loan.name}</span>
                       <div style={{ position: 'relative', width: '110px' }}>
                         <span style={{ position: 'absolute', left: '6px', top: '5px', fontSize: '11px', color: '#64748b' }}>{currencyInfo.symbol}</span>
                         <input
                           type="number"
-                          step="0.01"
+                          step={currencyCode === "JPY" ? 1 : 0.01}
                           min="0"
                           value={allocations[loan.id] !== undefined ? allocations[loan.id] : ''}
                           onChange={(e) => handleAllocationChange(loan.id, e.target.value)}
@@ -574,7 +547,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px', paddingTop: '4px', borderTop: '1px dashed #cbd5e1', fontSize: '10.5px', fontWeight: 700 }}>
                     <span style={{ color: '#64748b' }}>Allocated:</span>
-                    <span style={{ color: Math.abs(allocationDifference) < 0.05 ? 'var(--accent)' : 'var(--apricot)' }}>
+                    <span style={{ color: allocationDifference === 0 ? 'var(--accent)' : 'var(--apricot)' }}>
                       {formatCurrency(totalAllocated)} / {formatCurrency(currentTotalAmount)}
                     </span>
                   </div>
@@ -618,7 +591,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
             <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>Date</label>
             <input
-              type="date"
+              type="date" required aria-label="Transaction date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
               style={{
@@ -638,7 +611,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             <button type="button" className="btn-secondary" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="btn-primary">
+            {selectedLoanIds.length > 0 && allocationDifference !== 0 && <span role="alert">Loan amounts must add up to {formatCurrency(currentTotalAmount)}.</span>}
+            <button type="submit" disabled={!validAmount(currentTotalAmount,currencyCode) || (selectedLoanIds.length > 0 && allocationDifference !== 0)} className="btn-primary">
               Save Transaction
             </button>
           </div>

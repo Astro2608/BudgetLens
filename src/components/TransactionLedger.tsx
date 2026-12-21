@@ -95,7 +95,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
     if (activeFilter === 'income') {
       list = list.filter((t) => t.type === 'income');
     } else if (activeFilter === 'expense') {
-      list = list.filter((t) => t.type === 'expense');
+      list = list.filter((t) => t.type === 'expense' && t.category !== 'Savings');
     } else if (activeFilter === 'recurring') {
       list = list.filter((t) => t.isRecurring);
     }
@@ -120,7 +120,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
       );
     }
 
-    return list;
+    return [...list].sort((a,b) => b.date.localeCompare(a.date));
   }, [transactions, activeFilter, selectedTagFilter, searchTerm]);
 
   // Reset page when filter or search changes
@@ -259,12 +259,12 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <h3 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                Transaction Activity Ledger
+                Transaction history
               </h3>
               <SectionInfoButton
                 title="Transaction Ledger"
                 description="Searchable, filterable audit ledger of all recorded inflows, expenses, and savings transfers."
-                howItWorks="Filter by category, search by merchant keywords, delete entries, and export your verified local ledger to CSV, Markdown table, or official PDF receipts."
+                howItWorks="Filter by category, search by merchant keywords, delete entries, and export a local copy as CSV or Markdown."
                 example="Search for 'Grab' to see all transit rides, or filter by 'Income (+)' to audit paycheck deposits."
               />
               {isArchiveOpen && (
@@ -284,7 +284,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
               )}
             </div>
             <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '2px 0 0 0' }}>
-              Real-time ledger synced with personal checking & credit accounts
+              Entries saved in this browser · Newest first
             </p>
           </div>
         </div>
@@ -692,7 +692,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
                               padding: '1px 6px',
                               borderRadius: '5px',
                               backgroundColor: `${config.color}15`,
-                              color: config.color,
+                              color: 'var(--text-main)',
                               border: `1px solid ${config.color}40`,
                               whiteSpace: 'nowrap'
                             }}
@@ -848,6 +848,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
             displayedList.map((tx) => {
             const config = getCategoryConfig(tx.category, categoryConfigs);
             const isIncome = tx.type === 'income';
+            const isSaving = !isIncome && (tx.type === 'savings' || tx.category === 'Savings');
             const smartTags = getSmartTags(tx);
             const displayDesc = tx.description || tx.note || '';
 
@@ -907,12 +908,12 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
                           padding: '1px 7px',
                           borderRadius: '6px',
                           backgroundColor: `${config.color}15`,
-                          color: config.color,
+                          color: 'var(--text-main)',
                           border: `1px solid ${config.color}40`,
                           transition: 'all 0.2s ease'
                         }}
                       >
-                        {config.label}
+                        {categoryConfigs[tx.category]?.label ?? tx.category}
                       </span>
                       {tx.isRecurring && (
                         <span
@@ -1002,10 +1003,10 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
                         color: isIncome ? 'var(--accent)' : 'var(--apricot)'
                       }}
                     >
-                      {isIncome ? `+${formatCurrency(tx.amount)}` : `-${formatCurrency(tx.amount)}`}
+                      {isSaving ? formatCurrency(tx.amount) : isIncome ? `+${formatCurrency(tx.amount)}` : `-${formatCurrency(tx.amount)}`}
                     </span>
                     <span style={{ fontSize: '10px', fontWeight: 600, color: 'var(--text-subtle)' }}>
-                      {isIncome ? 'Income' : 'Debit'}
+                      {isSaving ? 'Savings transfer' : isIncome ? 'Income' : 'Expense'}
                     </span>
                   </div>
 

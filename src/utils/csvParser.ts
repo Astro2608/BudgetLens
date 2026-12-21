@@ -126,15 +126,10 @@ export function parseBankCSV(file: File): Promise<CSVParseResult> {
           let totalExpense = 0;
           let unrecognizedCount = 0;
 
-          const WITHDRAWAL_KEYWORDS = [
-            'fairprice', 'ntuc', 'grab', 'gojek', 'foodpanda', 'deliveroo', 'starbucks', 'mcdonald',
-            'uniqlo', 'shopee', 'lazada', 'amazon', 'singtel', 'starhub', 'm1', 'sp services', 'sp digital',
-            'shell', 'esso', 'caltex', 'sinopec', 'din tai fung', 'watsons', 'guardian', 'sephora',
-            'supermarket', 'mart', 'restaurant', 'cafe', 'baking', 'coffee', 'bakery', 'transport',
-            'simplygo', 'mrt', 'bus', 'taxi', 'petrol', 'fuel', 'insurance', 'rental', 'rent',
-            'subscription', 'netflix', 'spotify', 'apple.com', 'google *', 'payment to', 'transfer to',
-            'withdraw', 'atm', 'outward fast', 'fee', 'charge', 'tax', 'interest charged'
-          ];
+          // A signed amount column uses positive amounts for credits. Unsigned
+          // expense lists still need the merchant fallback.
+          const signedAmounts = mapping.amount && rows.some(row =>
+            parseCleanFinancialAmount(row[mapping.amount!]).rawNumeric < 0);
 
           rows.forEach((row, index) => {
             const dateVal = row[mapping.date || ''] || new Date().toISOString().split('T')[0];
@@ -161,7 +156,8 @@ export function parseBankCSV(file: File): Promise<CSVParseResult> {
                 txType = 'expense';
               }
             } else if (mapping.amount) {
-              const rawAmt = cleanNumeric(row[mapping.amount || '']);
+              const parsedAmount = parseCleanFinancialAmount(row[mapping.amount]);
+              const rawAmt = parsedAmount.amount;
               if (mapping.type && row[mapping.type]) {
                 const typeStr = String(row[mapping.type]).toLowerCase().trim();
                 if (
@@ -180,24 +176,11 @@ export function parseBankCSV(file: File): Promise<CSVParseResult> {
                 }
                 amt = Math.abs(rawAmt);
               } else {
-                if (rawAmt > 0) {
-                  amt = rawAmt;
-                  // If raw amount is positive but title indicates expense vs income:
-                  if (lowerTitle.includes('salary') || lowerTitle.includes('payroll') || lowerTitle.includes('freelance') || lowerTitle.includes('dividend') || lowerTitle.includes('paynow in')) {
-                    txType = 'income';
-                  } else {
-                    txType = 'expense';
-                  }
-                } else {
-                  amt = Math.abs(rawAmt);
-                  txType = 'expense';
-                }
+                const incomeTitle = /salary|payroll|freelance|dividend|paynow in/.test(lowerTitle);
+                txType = !parsedAmount.isDR && (parsedAmount.isCR || signedAmounts || incomeTitle)
+                  ? 'income' : 'expense';
+                amt = rawAmt;
               }
-            }
-
-            // Title Sentiment Override for obvious expense merchants (only if no explicit type column was provided)
-            if (!mapping.type && WITHDRAWAL_KEYWORDS.some((kw) => lowerTitle.includes(kw))) {
-              txType = 'expense';
             }
 
             if (amt <= 0) return;
@@ -208,6 +191,8 @@ export function parseBankCSV(file: File): Promise<CSVParseResult> {
 
             if (rawCategory && String(rawCategory).trim()) {
               category = matchCategory(String(rawCategory));
+            } else if (txType === 'savings') {
+              category = 'Savings';
             } else if (txType === 'income') {
               category = 'Salary';
             } else {
@@ -245,32 +230,6 @@ export function parseBankCSV(file: File): Promise<CSVParseResult> {
               runningBalance: runningBalance && runningBalance > 0 ? runningBalance : undefined
             });
           });
-
-          // Holistic Batch Anomaly Detection (only if no explicit type column was provided)
-          if (!mapping.type) {
-            let expenseKeywordCount = 0;
-            let expenseKeywordAsIncomeCount = 0;
-
-            parsedList.forEach((t) => {
-              const lower = t.title.toLowerCase();
-              if (WITHDRAWAL_KEYWORDS.some((kw) => lower.includes(kw))) {
-                expenseKeywordCount++;
-                if (t.type === 'income') expenseKeywordAsIncomeCount++;
-              }
-            });
-
-            if (expenseKeywordCount > 0 && expenseKeywordAsIncomeCount / expenseKeywordCount > 0.4) {
-              parsedList.forEach((t) => {
-                const newType: TransactionType = t.type === 'income' ? 'expense' : 'income';
-                t.type = newType;
-                if (newType === 'income') {
-                  t.category = 'Salary';
-                } else if (t.category === 'Salary') {
-                  t.category = detectCategoryFromTitle(t.title);
-                }
-              });
-            }
-          }
 
           const { discrepancyCount } = reconcileRunningBalances(parsedList);
 

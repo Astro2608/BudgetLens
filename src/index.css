@@ -716,14 +716,5 @@ body {
 .import-dialogs {
   position: relative;
   z-index: 1100;
-  color-scheme: light;
-  --text-main: #0f172a;
-  --text-muted: #334155;
-  --text-subtle: #475569;
-  --bg-card: #fff;
-  --bg-canvas-subtle: #f1f5f9;
-  --border-subtle: #cbd5e1;
-  --color-primary: #07695e;
-  --color-primary-light: #e1f7f2;
   color: var(--text-main);
 }

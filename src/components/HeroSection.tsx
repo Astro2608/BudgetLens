@@ -66,7 +66,7 @@ export function HeroSection({ choice, select, summary, saveState, onScrollToImpo
           {demo && <button className="exit-demo" onClick={() => { showExample(false); select(1); }}>Exit example</button>}
         </> : <>
           <h3>How long could your cash last?</h3>
-          <p>Import 30 days of activity with expenses to compare spending scenarios.</p>
+          <p>Record 30 days of activity with expenses to compare spending scenarios.</p>
           <button className="sample" onClick={() => showExample(true)}>Try with sample numbers →</button>
         </>}
       </div>

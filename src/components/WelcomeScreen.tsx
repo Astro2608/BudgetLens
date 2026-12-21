@@ -4,12 +4,13 @@ import { Horizon } from './Horizon';
 import { useCurrency } from '../context/CurrencyContext';
 
 interface WelcomeScreenProps {
+  onEntry: () => void;
   onDismiss: () => void;
   onImport: () => void;
   onStartTour: () => void;
 }
 
-export const WelcomeScreen = ({ onDismiss, onImport, onStartTour }: WelcomeScreenProps) => {
+export const WelcomeScreen = ({ onEntry, onDismiss, onImport, onStartTour }: WelcomeScreenProps) => {
   const [sample, setSample] = useState(false);
   const [pace, setPace] = useState(1);
   const { formatCurrency: money } = useCurrency();
@@ -46,10 +47,10 @@ export const WelcomeScreen = ({ onDismiss, onImport, onStartTour }: WelcomeScree
     }
   };
 
-  return <div className="welcome-shade">
+  return <div className="welcome-shade" onKeyDown={e => { if (e.key === "Escape") onDismiss(); }}>
     <section role="dialog" aria-modal="true" aria-label="Welcome to BudgetLens" className="welcome-panel">
       <div className="welcome-sky"><Horizon pace={pace}/>
-        <button aria-label="Skip welcome" onClick={onDismiss}><X size={19}/></button>
+        <button autoFocus aria-label="Skip welcome" onClick={onDismiss}><X size={19}/></button>
       </div>
       <div className="welcome-body">
         {sample ? <>
@@ -60,9 +61,10 @@ export const WelcomeScreen = ({ onDismiss, onImport, onStartTour }: WelcomeScree
             <button key={name} aria-pressed={pace === i} onClick={() => setPace(i)}>{name}</button>)}</div>
         </> : <>
           <h2>Welcome to BudgetLens</h2>
-          <p>Find out how long your cash could last between paychecks. Import a statement and review the entries before saving. Your records stay in this browser.</p>
+          <p>See how long your cash could last between paychecks. Try the tour, enter one amount or preview a statement. Your records stay in this browser.</p>
         </>}
         <button className="start-import" onClick={onImport}><Upload size={17}/> Import a statement</button>
+        <button className="welcome-entry" onClick={onEntry}>Enter an amount manually</button>
         <button onClick={() => setSample(!sample)}>{sample ? 'Back to welcome' : 'Try a sample account'}</button>
         <div><button onClick={onStartTour}>Take a tour</button>
           {canPrompt && <button disabled={installing || installed} onClick={handleInstall}>{installed ? 'Installed' : 'Install app'}</button>}

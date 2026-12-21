@@ -5,23 +5,14 @@ import { parseBankCSV, CSVParseResult } from '../utils/csvParser';
 import { parseBankPDF } from '../utils/pdfParser';
 import { parseMarkdownTable } from '../utils/mdParser';
 import { parseFreeformText, parseFreeformSync } from '../utils/freeformParser';
-import { reviewBatch } from '../utils/importReview.ts';
+import { reviewBatch, isStatementTable } from '../utils/importReview.ts';
 import { useCurrency } from '../context/CurrencyContext';
 import { useAccounts } from '../context/AccountContext';
-import { SectionInfoButton } from './SectionInfoButton';
 import { detectRecurringTransactions } from '../utils/recurringDetector';
 import { ColumnMapperModal } from './ColumnMapperModal';
 import { parseCleanFinancialAmount, normalizeDateUniversal } from '../utils/bankTemplates';
-import {
-  Calendar,
-  Calculator,
-  Plane,
-  AlertTriangle,
-  AlertCircle,
-  Pencil,
-  ArrowDownLeft,
-  ArrowUpRight
-} from 'lucide-react';
+import { UploadCloud, X, AlertCircle, ShieldCheck } from 'lucide-react';
+import './import.css';
 
 interface CSVImportZoneProps {
   onImportTransactions: (newTxs: Transaction[]) => void;
@@ -46,9 +37,11 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [parseResult, setParseResult] = useState<CSVParseResult | null>(null);
   const [modalTransactions, updateRows] = useState<Transaction[]>([]);
-  const [filterType, setFilterType] = useState<'all' | 'income' | 'expense' | 'recurring' | 'duplicate' | 'review'>('all');
-  const [confirmDuplicatesModal, setConfirmDuplicatesModal] = useState(false);
-  const [showVerifyConfirmModal, setShowVerifyConfirmModal] = useState(false);
+  const [filterType, setFilterType] = useState<'savings' | 'all' | 'income' | 'expense' | 'recurring' | 'duplicate' | 'review'>('all');
+  const [confirmRisk, setConfirmRisk] = useState(false);
+  const [source, setSource] = useState<'file' | 'paste'>('file');
+  const [corrections, setCorrections] = useState<Set<string>>(new Set());
+  const [details, setDetails] = useState(false);
   const [freeformText, setFreeformText] = useState('');
   const [editingTitleId, setEditingTitleId] = useState<string | null>(null);
   const [editingTitleValue, setEditingTitleValue] = useState<string>('');
@@ -67,14 +60,8 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
 
   const activeConfigs = Object.keys(localCatConfigs).length > 0 ? localCatConfigs : categoryConfigs;
 
-  const liveDetectedTransactions = useMemo(() => {
-    if (!freeformText.trim()) return [];
-    return parseFreeformSync(freeformText);
-  }, [freeformText]);
-
-  const liveTotalAmount = useMemo(() => {
-    return liveDetectedTransactions.reduce((acc, t) => acc + t.amount, 0);
-  }, [liveDetectedTransactions]);
+  const table = isStatementTable(freeformText);
+  const noteCount = useMemo(() => table ? 0 : parseFreeformSync(freeformText).length, [freeformText, table]);
 
   // Lock background body scroll when review modal is open
   useEffect(() => {
@@ -89,6 +76,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
   }, [parseResult]);
 
   const handleProcessFile = async (file: File) => {
+    if (isParsing) return;
     const isPDF = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
     const isCSV = file.name.toLowerCase().endsWith('.csv') || file.type.includes('csv');
     const isMD = file.name.toLowerCase().endsWith('.md') || file.name.toLowerCase().endsWith('.markdown') || file.type.includes('markdown');
@@ -111,6 +99,10 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
         result = await parseBankCSV(file);
       }
 
+      if (!result.transactions.length && !result.rawRows?.length) {
+        setErrorMsg('No readable entries found. Try a CSV export or paste rows instead.');
+        return;
+      }
       // Auto-detect recurring transactions across cadence and subscriptions
       const detected = detectRecurringTransactions(result.transactions, existingTransactions);
 
@@ -119,8 +111,8 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
       setBeforeChange(null);
       const { flagged } = reviewBatch(detected, existingTransactions, activeConfigs);
       setFilterType(flagged.size && flagged.size < detected.length ? 'review' : 'all');
-      setConfirmDuplicatesModal(false);
-      setShowVerifyConfirmModal(false);
+      setConfirmRisk(false);
+      setDetails(false);
 
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to parse file. Please verify it is a valid PDF, CSV, or Markdown table.');
@@ -149,6 +141,10 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
+    if (e.dataTransfer.files.length > 1) {
+      setErrorMsg('Choose one statement at a time.');
+      return;
+    }
     const file = e.dataTransfer.files?.[0];
     if (file) {
       handleProcessFile(file);
@@ -156,7 +152,11 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
   };
 
   const handleParseFreeform = async () => {
-    if (!freeformText.trim()) return;
+    if (!freeformText.trim() || isParsing) return;
+    if (table) {
+      await handleProcessFile(new File([freeformText.trim()], 'Pasted statement.csv', {type: 'text/csv'}));
+      return;
+    }
     setIsParsing(true);
     setErrorMsg(null);
     try {
@@ -172,9 +172,9 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
       setBeforeChange(null);
       const { flagged } = reviewBatch(detected, existingTransactions, activeConfigs);
       setFilterType(flagged.size && flagged.size < detected.length ? 'review' : 'all');
-      setConfirmDuplicatesModal(false);
-      setShowVerifyConfirmModal(false);
-      setFreeformText('');
+      setConfirmRisk(false);
+      setDetails(false);
+
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to parse text notes.');
     } finally {
@@ -296,10 +296,6 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
         };
         // Update local state immediately so all other rows re-render right now
         setLocalCatConfigs(updatedCategoryConfigs);
-        // Persist to parent and storage
-        if (onUpdateCategoryConfigs) {
-          onUpdateCategoryConfigs(updatedCategoryConfigs);
-        }
       }
     }
   };
@@ -313,6 +309,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
 
   // Change category of a row
   const handleChangeCategory = (id: string, newCat: CategoryKey) => {
+    setCorrections(prev => new Set(prev).add(id));
     setModalTransactions((prev) =>
       prev.map((tx) => (tx.id === id ? { ...tx, category: newCat, type: activeConfigs[newCat]?.type ?? tx.type } : tx))
     );
@@ -325,8 +322,8 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
 
   // Invert all transaction types
   const handleFlipAllTypes = () => {
-    setModalTransactions((prev) =>
-      prev.map((tx) => {
+    replaceBatch(modalTransactions.map((tx) => {
+        if (tx.type === 'savings' || tx.category === 'Savings') return tx;
         const newType = tx.type === 'income' ? 'expense' : 'income';
         const newCat: CategoryKey = newType === 'income' ? 'Salary' : tx.category === 'Salary' ? 'General' : tx.category;
         return {
@@ -339,18 +336,19 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
   };
 
   const { duplicates: duplicateIds, suggestions, flagged } = useMemo(
-    () => reviewBatch(modalTransactions, existingTransactions, activeConfigs),
-    [modalTransactions, existingTransactions, activeConfigs]
+    () => reviewBatch(modalTransactions, existingTransactions, activeConfigs, corrections),
+    [modalTransactions, existingTransactions, activeConfigs, corrections]
   );
   const [beforeChange, setBeforeChange] = useState<Transaction[] | null>(null);
   const setModalTransactions: typeof updateRows = next => {
     setBeforeChange(null);
+    setConfirmRisk(false);
     updateRows(next);
   };
   const replaceBatch = (rows: Transaction[]) => {
     setBeforeChange(modalTransactions);
     updateRows(rows);
-    setConfirmDuplicatesModal(false);
+    setConfirmRisk(false);
     setFilterType('all');
   };
 
@@ -359,7 +357,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
   // 1-Click Exclude all duplicates
   const handleExcludeAllDuplicates = () => {
     replaceBatch(modalTransactions.filter(tx => !duplicateIds.has(tx.id)));
-    setConfirmDuplicatesModal(false);
+    setConfirmRisk(false);
   };
 
   const computedTotalIncome = modalTransactions
@@ -373,11 +371,17 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
   const netCashflow = computedTotalIncome - computedTotalExpense;
 
   const incomeCount = modalTransactions.filter((t) => t.type === 'income').length;
-  const expenseCount = modalTransactions.filter((t) => t.type === 'expense').length;
+  const expenseCount = modalTransactions.filter(t => t.type === 'expense' && t.category !== 'Savings').length;
+  const savingCount = modalTransactions.length - incomeCount - expenseCount;
   const recurringCount = modalTransactions.filter((t) => t.isRecurring).length;
   const discrepancyCount = modalTransactions.filter((t) => t.balanceMismatch).length;
 
   const reviewCount = flagged.size;
+  useEffect(() => {
+    if (filterType === 'recurring') setDetails(true);
+    if ((filterType === 'savings' && !savingCount) || (filterType === 'income' && !incomeCount) || (filterType === 'expense' && !expenseCount) ||
+        (filterType === 'recurring' && !recurringCount)) setFilterType('all');
+  }, [filterType, incomeCount, expenseCount, recurringCount, savingCount]);
 
   useEffect(() => {
     if ((filterType === 'review' && !reviewCount) || (filterType === 'duplicate' && !duplicateCount)) {
@@ -388,7 +392,8 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
   const filteredModalTransactions = modalTransactions.filter((t) => {
     if (filterType === 'review') return flagged.has(t.id);
     if (filterType === 'income') return t.type === 'income';
-    if (filterType === 'expense') return t.type === 'expense';
+    if (filterType === 'expense') return t.type === 'expense' && t.category !== 'Savings';
+    if (filterType === 'savings') return t.type === 'savings' || (t.type === 'expense' && t.category === 'Savings');
     if (filterType === 'recurring') return Boolean(t.isRecurring);
     if (filterType === 'duplicate') return duplicateIds.has(t.id);
     return true;
@@ -397,31 +402,40 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
   // Direct Finalization into ledger
   const executeFinalImport = () => {
     if (parseResult && modalTransactions.length > 0) {
+      if (activeConfigs !== categoryConfigs) onUpdateCategoryConfigs?.(activeConfigs);
       onImportTransactions(modalTransactions);
       setParseResult(null);
       setModalTransactions([]);
-      setConfirmDuplicatesModal(false);
-      setShowVerifyConfirmModal(false);
+      setConfirmRisk(false);
+      setDetails(false);
     }
   };
 
   const handleConfirmImport = () => {
-    if (duplicateCount > 0 && !confirmDuplicatesModal) {
-      setConfirmDuplicatesModal(true);
+    if ((duplicateCount || discrepancyCount) && !confirmRisk) {
+      setConfirmRisk(true);
       return;
     }
-    // Always trigger the verification confirmation modal first
-    setShowVerifyConfirmModal(true);
+    executeFinalImport();
   };
 
-
-  const getFormatBadge = (name: string) => {
-    const lower = name.toLowerCase();
-    if (lower.endsWith('.pdf')) return { label: 'PDF', bg: '#fee2e2', color: '#ef4444', border: '#fecdd3' };
-    if (lower.endsWith('.md') || lower.endsWith('.markdown')) return { label: 'MD Table', bg: '#f3e8ff', color: '#9333ea', border: '#e9d5ff' };
-    if (lower.includes('freeform')) return { label: 'Notes', bg: '#ecfdf5', color: '#047857', border: '#a7f3d0' };
-    return { label: 'CSV', bg: '#ecfdf5', color: '#10b981', border: '#a7f3d0' };
+  const backToSource = () => {
+    setParseResult(null);
+    setModalTransactions([]);
+    setLocalCatConfigs(categoryConfigs);
+    setCorrections(new Set());
+    setIsColumnMapperOpen(false);
   };
+
+  const filters = [
+    ['all', 'All', modalTransactions.length],
+    ['review', 'Check', reviewCount],
+    ['income', 'Money in', incomeCount],
+    ['expense', 'Money out', expenseCount],
+    ['savings', 'Savings', savingCount],
+    ['recurring', 'Recurring', recurringCount],
+    ['duplicate', 'Duplicates', duplicateCount],
+  ] as const;
 
   return (
     <div className="BudgetLens-card" id="import-section" style={{ gap: '1rem' }}>
@@ -434,436 +448,39 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
         onChange={handleFileChange}
       />
 
-      {/* Header */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          paddingBottom: '0.5rem',
-          borderBottom: '1px solid var(--border-subtle)',
-          flexWrap: 'wrap',
-          gap: '0.5rem'
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <div
-            style={{
-              width: '40px',
-              height: '40px',
-              borderRadius: 'var(--radius-md)',
-              backgroundColor: 'var(--color-primary-light)',
-              color: 'var(--color-primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: '1px solid var(--color-primary-border)'
-            }}
-          >
-            <span className="material-symbols-outlined" style={{ fontSize: '20px' }}>description</span>
-          </div>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <h3 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                Import activity
-              </h3>
-              <SectionInfoButton
-                title="Universal Statement Import"
-                description="100% private, offline statement parsing with auto-categorization and duplicate detection."
-                howItWorks="Drag & drop bank PDF statements (DBS, OCBC, UOB, Citibank, HSBC), CSV exports, or Obsidian Markdown tables. Transactions are parsed locally in browser memory without sending data to any external server."
-                example="Drop a monthly bank PDF or CSV to auto-extract transaction rows, classify merchants, and review before merging into your ledger."
-              />
-              <span
-                style={{
-                  fontSize: '9px',
-                  fontWeight: 800,
-                  padding: '2px 6px',
-                  borderRadius: '4px',
-                  backgroundColor: '#fee2e2',
-                  color: '#ef4444',
-                  border: '1px solid #fecdd3'
-                }}
-              >
-                PDF
-              </span>
-              <span
-                style={{
-                  fontSize: '9px',
-                  fontWeight: 800,
-                  padding: '2px 6px',
-                  borderRadius: '4px',
-                  backgroundColor: '#ecfdf5',
-                  color: '#10b981',
-                  border: '1px solid #a7f3d0'
-                }}
-              >
-                CSV
-              </span>
-              <span
-                style={{
-                  fontSize: '9px',
-                  fontWeight: 800,
-                  padding: '2px 6px',
-                  borderRadius: '4px',
-                  backgroundColor: '#f3e8ff',
-                  color: '#9333ea',
-                  border: '1px solid #e9d5ff'
-                }}
-              >
-                MD Table
-              </span>
+      <section className="import-start" role="dialog" aria-label="Import statement" hidden={!!parseResult}>
+        <header>
+          <div><h2>Import statement</h2><p>{activeAccount.name} · {activeAccount.currency}</p></div>
+          <button aria-label="Close import" onClick={onClose}><X size={18}/></button>
+        </header>
+        <div className="choice-row" role="group" aria-label="Import source">
+          <button disabled={isParsing} aria-pressed={source === 'file'} onClick={() => {setSource('file');setErrorMsg(null);}}>Upload file</button>
+          <button disabled={isParsing} aria-pressed={source === 'paste'} onClick={() => {setSource('paste');setErrorMsg(null);}}>Paste rows or notes</button>
+        </div>
+        {source === 'file' ?
+          <button className="import-drop" data-dragging={isDragging} disabled={isParsing}
+            onClick={() => fileInputRef.current?.click()} onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave} onDrop={handleDrop}>
+            <UploadCloud size={34}/>
+            <strong>{isParsing ? 'Reading statement…' : 'Choose a file or drop it here'}</strong>
+            <span>PDF, CSV or Markdown table</span>
+          </button> :
+          <>
+            <textarea autoFocus aria-label="Statement rows or notes" disabled={isParsing}
+              placeholder={'Paste spreadsheet rows with column headers, or one expense per line.\n\nJune 12 2025 - 300, transport'}
+              value={freeformText} onChange={event => {setFreeformText(event.target.value);setErrorMsg(null);}}/>
+            <div className="choice-row">
+              {!freeformText ? <button onClick={() => setFreeformText('Date,Description,Amount\n2025-06-12,Transport,-300\n2025-07-01,Salary,2000\n2025-07-02,Coffee,-5')}>Try example</button> :
+              <button disabled={isParsing} onClick={() => {setFreeformText('');setErrorMsg(null);}}>Clear</button>}
+              <span aria-live="polite">{table ? 'Table detected' : noteCount ? noteCount+' entries detected' : ''}</span>
+              <button className="import-primary" disabled={!freeformText.trim() || isParsing} onClick={handleParseFreeform}>
+                {isParsing ? 'Reading…' : 'Review entries →'}
+              </button>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px', flexWrap: 'wrap' }}>
-              <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: 0 }}>
-                100% private, offline parsing with duplicate protection
-              </p>
-              <span style={{ fontSize: '11px', color: 'var(--text-subtle)' }}>•</span>
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  color: 'var(--text-main)',
-                  backgroundColor: 'var(--bg-canvas-subtle)',
-                  padding: '2px 8px',
-                  borderRadius: '12px',
-                  border: `1px solid ${activeAccount.color}40`
-                }}
-              >
-                <span
-                  style={{
-                    width: '6px',
-                    height: '6px',
-                    borderRadius: '50%',
-                    backgroundColor: activeAccount.color
-                  }}
-                />
-                Target: {activeAccount.name} ({activeAccount.currency})
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              padding: '6px',
-              borderRadius: 'var(--radius-md)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--text-muted)',
-              transition: 'all 0.15s ease'
-            }}
-            title="Close modal"
-          >
-            <span className="material-symbols-outlined" style={{ fontSize: '20px' }}>close</span>
-          </button>
-        )}
-      </div>
-
-      {/* Drag and Drop Zone */}
-      <div
-        onClick={() => fileInputRef.current?.click()}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-        style={{
-          border: isDragging ? '2px dashed var(--color-primary)' : '2px dashed #99f6e4',
-          backgroundColor: isDragging ? 'rgba(204, 251, 241, 0.6)' : 'rgba(240, 253, 250, 0.5)',
-          borderRadius: 'var(--radius-xl)',
-          padding: '1.5rem',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          textAlign: 'center',
-          gap: '0.5rem',
-          cursor: 'pointer',
-          transition: 'all 180ms ease'
-        }}
-      >
-        <div
-          style={{
-            width: '44px',
-            height: '44px',
-            borderRadius: '9999px',
-            backgroundColor: 'var(--color-primary-light)',
-            color: 'var(--color-primary)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: 'var(--shadow-xs)'
-          }}
-        >
-          <span className="material-symbols-outlined" style={{ fontSize: '24px' }}>
-              {isParsing ? 'sync' : 'upload_file'}
-            </span>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
-          <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-main)' }}>
-            {isParsing ? (
-              'Extracting transactions from file (100% Offline)...'
-            ) : (
-              <>
-                Drop your bank <strong>PDF, CSV statement, or Obsidian Markdown (.md) table</strong> here, or{' '}
-                <span style={{ color: 'var(--color-primary-hover)', textDecoration: 'underline' }}>browse files</span>
-              </>
-            )}
-          </span>
-          <span style={{ fontSize: '11px', color: 'var(--text-subtle)', marginTop: '3px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
-            Supports: DBS, POSB, OCBC, UOB, HSBC, Citibank e-Statements & Markdown Budget Tables
-          </span>
-        </div>
-      </div>
-
-      {/* Freeform Notes Input */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.625rem', marginTop: '0.75rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-          <label style={{ fontSize: '13px', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span className="material-symbols-outlined" style={{ fontSize: '18px', color: 'var(--color-primary)' }}>edit_note</span>
-            Paste Freeform Notes, Casual Entries & Ledgers:
-          </label>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Try samples:</span>
-            <button
-              type="button"
-              onClick={() => setFreeformText("June 12 2025 - 300 , transport\ndecember 20 2025 - 600, bills\n25 Oct - 45.50, Food")}
-              style={{
-                fontSize: '11px',
-                padding: '2px 8px',
-                borderRadius: '6px',
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#fff',
-                cursor: 'pointer',
-                color: 'var(--text-main)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px'
-              }}
-            >
-              <Calendar size={12} style={{ color: '#0d9488' }} />
-              <span>Date & Category</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setFreeformText("17th march- 10000-5000=5000\n28th march- 10000+5000=15000\n01st may - 11000+7000=18000")}
-              style={{
-                fontSize: '11px',
-                padding: '2px 8px',
-                borderRadius: '6px',
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#fff',
-                cursor: 'pointer',
-                color: 'var(--text-main)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px'
-              }}
-            >
-              <Calculator size={12} style={{ color: '#6366f1' }} />
-              <span>Ledger Math (+/-)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setFreeformText("North trip- 68200\n(Flight- 42880\nTransport- 18360\nStay- 6960)")}
-              style={{
-                fontSize: '11px',
-                padding: '2px 8px',
-                borderRadius: '6px',
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#fff',
-                cursor: 'pointer',
-                color: 'var(--text-main)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px'
-              }}
-            >
-              <Plane size={12} style={{ color: '#0284c7' }} />
-              <span>Trip Budget</span>
-            </button>
-          </div>
-        </div>
-
-        <div style={{ position: 'relative' }}>
-          <textarea
-            value={freeformText}
-            onChange={(e) => {
-              setFreeformText(e.target.value);
-              if (errorMsg) setErrorMsg(null);
-            }}
-            placeholder="Paste any format here, for example:&#10;June 12 2025 - 300 , transport&#10;december 20 2025 - 600, bills&#10;17th march- 10000-5000=5000"
-            style={{
-              width: '100%',
-              height: '110px',
-              borderRadius: 'var(--radius-lg)',
-              border: '1px solid var(--border-main)',
-              padding: '0.75rem',
-              fontSize: '13px',
-              resize: 'vertical',
-              fontFamily: 'monospace',
-              backgroundColor: '#fafafa',
-              boxSizing: 'border-box'
-            }}
-          />
-          {freeformText && (
-            <button
-              type="button"
-              onClick={() => setFreeformText('')}
-              style={{
-                position: 'absolute',
-                top: '8px',
-                right: '8px',
-                background: 'rgba(0,0,0,0.06)',
-                border: 'none',
-                borderRadius: '4px',
-                fontSize: '11px',
-                padding: '2px 6px',
-                cursor: 'pointer',
-                color: 'var(--text-muted)'
-              }}
-            >
-              Clear
-            </button>
-          )}
-        </div>
-
-        {/* Live Detected Preview Pill / Chips */}
-        {freeformText.trim() && (
-          <div
-            style={{
-              padding: '0.625rem 0.875rem',
-              borderRadius: 'var(--radius-md)',
-              backgroundColor: liveDetectedTransactions.length > 0 ? '#f0fdf4' : '#fffbeb',
-              border: `1px solid ${liveDetectedTransactions.length > 0 ? '#bbf7d0' : '#fef08a'}`,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '6px'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span
-                style={{
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  color: liveDetectedTransactions.length > 0 ? '#15803d' : '#b45309',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '5px'
-                }}
-              >
-                <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>
-                  {liveDetectedTransactions.length > 0 ? 'check_circle' : 'help'}
-                </span>
-                {liveDetectedTransactions.length > 0
-                  ? `Live Ready: ${liveDetectedTransactions.length} transaction${liveDetectedTransactions.length === 1 ? '' : 's'} detected (${formatCurrency(liveTotalAmount)})`
-                  : 'No numeric amount detected yet'}
-              </span>
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                Universal Order-Agnostic Engine
-              </span>
-            </div>
-
-            {liveDetectedTransactions.length > 0 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', maxHeight: '72px', overflowY: 'auto' }}>
-                {liveDetectedTransactions.map((tx, idx) => (
-                  <span
-                    key={idx}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      fontSize: '11px',
-                      padding: '2px 8px',
-                      borderRadius: '9999px',
-                      backgroundColor: '#fff',
-                      border: '1px solid #dcfce7',
-                      color: tx.type === 'income' ? '#16a34a' : '#334155',
-                      fontWeight: 600
-                    }}
-                  >
-                    <span>{tx.date}</span>
-                    <span style={{ color: 'var(--text-muted)' }}>•</span>
-                    <span>{tx.title}</span>
-                    <span style={{ color: 'var(--text-muted)' }}>•</span>
-                    <span style={{ fontWeight: 800 }}>
-                      {tx.type === 'income' ? '+' : '-'}{formatCurrency(tx.amount)}
-                    </span>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={handleParseFreeform}
-          disabled={isParsing || liveDetectedTransactions.length === 0}
-          style={{
-            alignSelf: 'flex-start',
-            padding: '0.6rem 1.5rem',
-            backgroundColor: liveDetectedTransactions.length > 0 ? 'var(--color-primary)' : 'var(--text-main)',
-            color: '#fff',
-            border: 'none',
-            borderRadius: 'var(--radius-md)',
-            fontWeight: 700,
-            fontSize: '13px',
-            cursor: liveDetectedTransactions.length > 0 ? 'pointer' : 'not-allowed',
-            opacity: liveDetectedTransactions.length > 0 ? 1 : 0.5,
-            transition: 'all 150ms ease',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            boxShadow: liveDetectedTransactions.length > 0 ? '0 2px 6px rgba(16, 185, 129, 0.3)' : 'none'
-          }}
-        >
-          <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>
-            {isParsing ? 'sync' : 'table_view'}
-          </span>
-          {isParsing
-            ? 'Parsing Notes...'
-            : liveDetectedTransactions.length > 0
-              ? `Review & Import ${liveDetectedTransactions.length} Items`
-              : 'Parse Notes'}
-        </button>
-      </div>
-
-      {errorMsg && (
-        <div style={{ padding: '0.75rem', borderRadius: '8px', backgroundColor: '#fff1f2', border: '1px solid #fecdd3', color: '#be123c', fontSize: '12px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <AlertTriangle size={16} style={{ flexShrink: 0 }} />
-          <span>{errorMsg}</span>
-        </div>
-      )}
-
-      {/* Privacy & Engine Notice */}
-      <div
-        style={{
-          padding: '0.875rem 1rem',
-          borderRadius: 'var(--radius-lg)',
-          backgroundColor: 'rgba(254, 243, 199, 0.6)',
-          border: '1px solid rgba(253, 230, 138, 0.8)',
-          display: 'flex',
-          alignItems: 'flex-start',
-          gap: '0.625rem'
-        }}
-      >
-        <span className="material-symbols-outlined" style={{ color: '#d97706', fontSize: '18px', flexShrink: 0, marginTop: '2px' }}>
-          shield_with_heart
-        </span>
-        <p style={{ fontSize: '12px', color: '#475569', lineHeight: 1.45, margin: 0 }}>
-          <strong style={{ color: '#0f172a' }}>Processed on this device.</strong> We flag matching titles, dates, amounts and transaction types in this batch and your ledger.
-        </p>
-      </div>
+          </>}
+        {errorMsg && <p role="alert">{errorMsg}</p>}
+        <p><ShieldCheck size={16}/> Processed on this device. Review before adding to your ledger.</p>
+      </section>
 
       {parseResult && createPortal(
         <div className="import-dialogs">
@@ -882,436 +499,40 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
             padding: '1.25rem',
             overflow: 'hidden'
           }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setParseResult(null);
-              setModalTransactions([]);
-              setConfirmDuplicatesModal(false);
-            }
-          }}
         >
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: 'var(--radius-2xl)',
-              width: '100%',
-              maxWidth: '1160px',
-              height: 'min(88dvh, 720px)',
-              maxHeight: 'calc(100dvh - 40px)',
-              overflowY: 'auto',
-              display: 'flex',
-              flexDirection: 'column',
-              boxShadow: 'var(--shadow-xl)',
-              position: 'relative'
-            }}
-          >
-            {/* Modal Header */}
-            <div
-              style={{
-                padding: '1.25rem 1.5rem',
-                borderBottom: '1px solid var(--border-subtle)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                backgroundColor: '#ffffff',
-                flexShrink: 0
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <div
-                  style={{
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: 'var(--radius-md)',
-                    backgroundColor: '#d1fae5',
-                    color: '#047857',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0
-                  }}
-                >
-                  <span className="material-symbols-outlined" style={{ fontSize: '20px' }}>fact_check</span>
-                </div>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <h3 style={{ fontSize: '1.125rem', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                      Review transactions
-                    </h3>
-                    {(() => {
-                      const badge = getFormatBadge(parseResult.fileName);
-                      return (
-                        <span
-                          style={{
-                            fontSize: '10px',
-                            fontWeight: 800,
-                            padding: '2px 6px',
-                            borderRadius: '4px',
-                            backgroundColor: badge.bg,
-                            color: badge.color,
-                            border: `1px solid ${badge.border}`
-                          }}
-                        >
-                          {badge.label}
-                        </span>
-                      );
-                    })()}
-                  </div>
-                  <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                    File: <strong>{parseResult.fileName}</strong> ({modalTransactions.length} transactions ready)
-                  </span>
-                </div>
+          <div role="dialog" aria-modal="true" aria-label="Review statement" className="statement-review">
+            <header>
+              <div><h2>Review statement</h2><p>{parseResult.fileName} · {activeAccount.name} ({activeAccount.currency})</p></div>
+              <div className="choice-row">
+                <button aria-pressed={details} onClick={() => setDetails(!details)}>Tags & recurring</button>
+                {parseResult.rawRows?.length ? <button onClick={() => setIsColumnMapperOpen(true)}>Map columns</button> : null}
+                <button onClick={handleFlipAllTypes}>Swap in / out</button>
               </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
-                <button
-                  type="button"
-                  onClick={handleFlipAllTypes}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '4px 10px',
-                    borderRadius: '6px',
-                    backgroundColor: '#f1f5f9',
-                    border: '1px solid #cbd5e1',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    color: '#334155',
-                    cursor: 'pointer'
-                  }}
-                  title="Invert all items if deposits & withdrawals were swapped"
-                >
-                  <span className="material-symbols-outlined" style={{ fontSize: '15px' }}>swap_horiz</span>
-                  <span>Flip All Types</span>
-                </button>
-
-                {parseResult?.rawRows && parseResult.rawRows.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setIsColumnMapperOpen(true)}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      padding: '4px 10px',
-                      borderRadius: '6px',
-                      backgroundColor: '#eff6ff',
-                      border: '1px solid #bfdbfe',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      color: '#1d4ed8',
-                      cursor: 'pointer'
-                    }}
-                    title="Open interactive column mapper to adjust or save bank template"
-                  >
-                    <span className="material-symbols-outlined" style={{ fontSize: '15px' }}>view_column</span>
-                    <span>Map Columns</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setParseResult(null);
-                    setModalTransactions([]);
-                    setConfirmDuplicatesModal(false);
-                  }}
-                  style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                >
-                  <span className="material-symbols-outlined">close</span>
-                </button>
-              </div>
+            </header>
+            <div className="import-totals" aria-live="polite">
+              <div>Money in<strong>{formatCurrency(computedTotalIncome)}</strong></div>
+              <div>Money out<strong>{formatCurrency(computedTotalExpense)}</strong></div>
+              <div>Net change<strong>{formatCurrency(netCashflow, true)}</strong></div>
             </div>
-
-            {/* BALANCE DISCREPANCY ALERT BANNER */}
-            {discrepancyCount > 0 && (
-              <div
-                style={{
-                  padding: '0.75rem 1.5rem',
-                  backgroundColor: '#fffbeb',
-                  borderBottom: '1px solid #fde68a',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: '0.75rem',
-                  flexShrink: 0
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
-                  <span className="material-symbols-outlined" style={{ color: '#d97706', fontSize: '20px' }}>
-                    balance
-                  </span>
-                  <div>
-                    <span style={{ fontSize: '12px', fontWeight: 800, color: '#92400e' }}>
-                      Running Balance Discrepancy: {discrepancyCount} transaction(s) do not tally with bank running balance!
-                    </span>
-                    <p style={{ fontSize: '11px', color: '#b45309', margin: '2px 0 0 0' }}>
-                      Double-click the <strong>Amount</strong> column to correct any number directly, or click <strong>Map Columns</strong> if columns were shifted.
-                    </p>
-                  </div>
-                </div>
-
-                {parseResult?.rawRows && parseResult.rawRows.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setIsColumnMapperOpen(true)}
-                    style={{
-                      padding: '4px 10px',
-                      borderRadius: '6px',
-                      backgroundColor: '#d97706',
-                      color: '#ffffff',
-                      border: 'none',
-                      fontSize: '11px',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px'
-                    }}
-                  >
-                    <span className="material-symbols-outlined" style={{ fontSize: '14px' }}>view_column</span>
-                    <span>Re-map Columns</span>
-                  </button>
-                )}
-              </div>
-            )}
-
-            {/* DUPLICATE WARNING HIGHLIGHT BANNER */}
-            {duplicateCount > 0 && (
-              <div
-                style={{
-                  padding: '0.75rem 1.5rem',
-                  backgroundColor: '#fffbeb',
-                  borderBottom: '1px solid #fde68a',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: '0.75rem',
-                  flexShrink: 0
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
-                  <span className="material-symbols-outlined" style={{ color: '#d97706', fontSize: '20px' }}>
-                    warning
-                  </span>
-                  <div>
-                    <span style={{ fontSize: '12px', fontWeight: 800, color: '#92400e' }}>
-                      {duplicateCount} possible duplicate(s)
-                    </span>
-                    <p style={{ fontSize: '11px', color: '#b45309', margin: '2px 0 0 0' }}>
-                      Same title, date, amount and type in this batch or ledger. Check before excluding.
-                    </p>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <button
-                    type="button"
-                    onClick={() => setFilterType('duplicate')}
-                    style={{
-                      padding: '4px 8px',
-                      borderRadius: '6px',
-                      backgroundColor: '#fef3c7',
-                      border: '1px solid #fcd34d',
-                      color: '#b45309',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      cursor: 'pointer'
-                    }}
-                  >
-                    View Duplicates ({duplicateCount})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleExcludeAllDuplicates}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      padding: '4px 10px',
-                      borderRadius: '6px',
-                      backgroundColor: '#ef4444',
-                      color: '#ffffff',
-                      border: 'none',
-                      fontSize: '11px',
-                      fontWeight: 800,
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <span className="material-symbols-outlined" style={{ fontSize: '14px' }}>delete_sweep</span>
-                    <span>Exclude All {duplicateCount} Duplicates</span>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Summary Ribbon */}
-            <div
-              style={{
-                padding: '0.875rem 1.5rem',
-                backgroundColor: 'var(--bg-canvas-subtle)',
-                borderBottom: '1px solid var(--border-subtle)',
-                display: 'grid',
-                gridTemplateColumns: 'repeat(4, 1fr)',
-                gap: '0.75rem',
-                flexShrink: 0
-              }}
-            >
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Total Items</span>
-                <span style={{ fontSize: '14px', fontWeight: 800, color: 'var(--text-main)' }}>
-                  {modalTransactions.length} Records
-                </span>
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Total Inflows (+)</span>
-                <span style={{ fontSize: '14px', fontWeight: 800, color: '#10b981' }}>
-                  +{formatCurrency(computedTotalIncome)}
-                </span>
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Total Outflows (-)</span>
-                <span style={{ fontSize: '14px', fontWeight: 800, color: '#ef4444' }}>
-                  -{formatCurrency(computedTotalExpense)}
-                </span>
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Net Position</span>
-                <span style={{ fontSize: '14px', fontWeight: 800, color: netCashflow >= 0 ? '#10b981' : '#ef4444' }}>
-                  {netCashflow >= 0 ? `+${formatCurrency(netCashflow)} (Surplus)` : `-${formatCurrency(Math.abs(netCashflow))} (Deficit)`}
-                </span>
-              </div>
+            <div className="choice-row import-filters">
+              {filters.map(([key, label, count]) => (count > 0 || key === 'all') &&
+                <button key={key} aria-pressed={filterType === key} onClick={() => setFilterType(key)}>
+                  {label} ({count})
+                </button>)}
+              {beforeChange && <button onClick={() => {setModalTransactions(beforeChange);setFilterType('all');}}>Undo last change</button>}
             </div>
-
-            {/* Sub-header Filter bar & Hint */}
-            <div
-              style={{
-                padding: '0.625rem 1.5rem',
-                backgroundColor: '#ffffff',
-                borderBottom: '1px solid var(--border-subtle)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '0.5rem',
-                flexShrink: 0
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                <button type="button" className={filterType === 'review' ? 'btn-primary' : 'btn-secondary'}
-                  aria-pressed={filterType === 'review'} onClick={() => setFilterType('review')}
-                  title="Possible duplicates, balance differences and general or unknown categories. Import includes all retained rows.">
-                  Review ({reviewCount})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilterType('all')}
-                  style={{
-                    padding: '3px 8px',
-                    borderRadius: '6px',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    border: '1px solid',
-                    cursor: 'pointer',
-                    backgroundColor: filterType === 'all' ? 'var(--color-primary)' : '#f8fafc',
-                    color: filterType === 'all' ? '#ffffff' : '#64748b',
-                    borderColor: filterType === 'all' ? 'var(--color-primary)' : '#e2e8f0'
-                  }}
-                >
-                  All ({modalTransactions.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilterType('income')}
-                  style={{
-                    padding: '3px 8px',
-                    borderRadius: '6px',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    border: '1px solid',
-                    cursor: 'pointer',
-                    backgroundColor: filterType === 'income' ? '#10b981' : '#ecfdf5',
-                    color: filterType === 'income' ? '#ffffff' : '#047857',
-                    borderColor: filterType === 'income' ? '#10b981' : '#a7f3d0'
-                  }}
-                >
-                  Deposits / Inflows ({incomeCount})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilterType('expense')}
-                  style={{
-                    padding: '3px 8px',
-                    borderRadius: '6px',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    border: '1px solid',
-                    cursor: 'pointer',
-                    backgroundColor: filterType === 'expense' ? '#ef4444' : '#fff1f2',
-                    color: filterType === 'expense' ? '#ffffff' : '#be123c',
-                    borderColor: filterType === 'expense' ? '#ef4444' : '#fecdd3'
-                  }}
-                >
-                  Expenses / Outflows ({expenseCount})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilterType('recurring')}
-                  style={{
-                    padding: '3px 8px',
-                    borderRadius: '6px',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    border: '1px solid',
-                    cursor: 'pointer',
-                    backgroundColor: filterType === 'recurring' ? '#2563eb' : '#eff6ff',
-                    color: filterType === 'recurring' ? '#ffffff' : '#1d4ed8',
-                    borderColor: filterType === 'recurring' ? '#2563eb' : '#bfdbfe'
-                  }}
-                >
-                  🔁 Recurring ({recurringCount})
-                </button>
-                {duplicateCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setFilterType('duplicate')}
-                    style={{
-                      padding: '3px 8px',
-                      borderRadius: '6px',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      border: '1px solid',
-                      cursor: 'pointer',
-                      backgroundColor: filterType === 'duplicate' ? '#d97706' : '#fef3c7',
-                      color: filterType === 'duplicate' ? '#ffffff' : '#b45309',
-                      borderColor: filterType === 'duplicate' ? '#d97706' : '#fde68a'
-                    }}
-                  >
-                    Duplicates ({duplicateCount})
-                  </button>
-                )}
-              </div>
-
-              <span style={{ fontSize: '11px', color: '#64748b', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <span className="material-symbols-outlined" style={{ fontSize: '14px', color: '#0284c7' }}>info</span>
-                Filters change the view only. Import includes every retained row.
-              </span>
-            </div>
-
-            <div className="review-summary">
-              <span>{modalTransactions.length-reviewCount} unflagged · {reviewCount} to check</span>
-              {suggestions.size > 0 && <button onClick={() => replaceBatch(modalTransactions.map(row =>
-                suggestions.has(row.id) ? {...row, category: suggestions.get(row.id)!} : row
-              ))}>Apply {suggestions.size} category suggestions</button>}
-              {beforeChange && <button onClick={() => {
-                setModalTransactions(beforeChange);
-                setBeforeChange(null);
-                setFilterType('all');
-              }}>Undo last batch change</button>}
-            </div>
+            {(duplicateCount > 0 || discrepancyCount > 0 || suggestions.size > 0) &&
+              <div className="choice-row import-flags">
+                {duplicateCount > 0 && <button onClick={handleExcludeAllDuplicates}>Exclude {duplicateCount} possible {duplicateCount === 1 ? 'duplicate' : 'duplicates'}</button>}
+                {discrepancyCount > 0 && <span>{discrepancyCount} running balance mismatches</span>}
+                {suggestions.size > 0 && <button onClick={() => replaceBatch(modalTransactions.map(row =>
+                  suggestions.has(row.id) ? {...row, category: suggestions.get(row.id)!} : row
+                ))}>Use {suggestions.size} suggested categories</button>}
+              </div>}
+            {parseResult.rawRows && parseResult.fileName.toLowerCase().endsWith('.csv') &&
+              parseResult.rawRows.length > parseResult.transactions.length &&
+              <p role="alert">{parseResult.rawRows.length - parseResult.transactions.length} source rows skipped. Check column mapping.</p>}
+            {filterType === 'review' && <p>Showing possible duplicates, balance mismatches and general or unknown categories.</p>}
             {/* Scrollable Preview Table */}
             <div
               style={{
@@ -1332,86 +553,22 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                   border: '1px solid var(--border-subtle)',
                   borderRadius: 'var(--radius-lg)',
                   overscrollBehavior: 'contain',
-                  backgroundColor: '#ffffff'
+                  backgroundColor: 'var(--bg-card)'
                 }}
               >
-                <table style={{ width: '100%', minWidth: '1050px', borderCollapse: 'collapse', fontSize: '12px', textAlign: 'left', tableLayout: 'fixed' }}>
-                  <thead
-                    style={{
-                      position: 'sticky',
-                      top: 0,
-                      zIndex: 10,
-                      backgroundColor: '#f8fafc',
-                      boxShadow: '0 1px 2px rgba(0,0,0,0.06)'
-                    }}
-                  >
-                    <tr style={{ color: 'var(--text-muted)' }}>
-                      <th style={{ padding: '9px 10px', fontWeight: 700, width: '95px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                          <span>Date</span>
-                          <span title="Double-click date to edit" style={{ display: 'inline-flex' }}>
-                            <Pencil size={10} style={{ color: '#94a3b8' }} />
-                          </span>
-                        </div>
-                      </th>
-                      <th style={{ padding: '9px 10px', fontWeight: 700, width: '22%' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
-                          <span>Description</span>
-                          <span
-                            style={{
-                              fontSize: '9.5px',
-                              fontWeight: 700,
-                              color: 'var(--color-primary)',
-                              backgroundColor: 'var(--color-primary-light)',
-                              padding: '1px 5px',
-                              borderRadius: '4px',
-                              border: '1px solid var(--color-primary-border)',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '4px',
-                              whiteSpace: 'nowrap'
-                            }}
-                            title="Double-click any transaction title below to edit it inline"
-                          >
-                            <Pencil size={9} />
-                            <span>Double-click to Edit</span>
-                          </span>
-                        </div>
-                      </th>
-                      <th style={{ padding: '9px 10px', fontWeight: 700, width: '16%' }}>Tags</th>
-                      <th style={{ padding: '9px 10px', fontWeight: 700, width: '95px', textAlign: 'center' }}>Type</th>
-                      <th style={{ padding: '9px 10px', fontWeight: 700, width: '110px' }}>Category</th>
-                      <th style={{ padding: '9px 10px', fontWeight: 700, width: '135px', textAlign: 'right' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '4px' }}>
-                          <span
-                            style={{
-                              fontSize: '9px',
-                              fontWeight: 700,
-                              color: 'var(--color-primary)',
-                              backgroundColor: 'var(--color-primary-light)',
-                              padding: '1px 5px',
-                              borderRadius: '4px',
-                              border: '1px solid var(--color-primary-border)',
-                              whiteSpace: 'nowrap',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '3px'
-                            }}
-                            title="Double-click any transaction amount below to edit it inline"
-                          >
-                            <Pencil size={9} />
-                            <span>Edit</span>
-                          </span>
-                          <span>Amount</span>
-                        </div>
-                      </th>
-                      <th style={{ padding: '9px 10px', fontWeight: 700, width: '70px', textAlign: 'center' }}>Recurring</th>
-                      <th style={{ padding: '9px 10px', fontWeight: 700, width: '32px', textAlign: 'center' }}></th>
-                    </tr>
-                  </thead>
+                <table style={{ width: '100%', minWidth: details ? '1050px' : '790px', borderCollapse: 'collapse', fontSize: '12px', textAlign: 'left', tableLayout: 'fixed' }}>
+                  <thead><tr>
+                    <th style={{width:112}}>Date</th><th>Description</th>
+                    {details && <th style={{width:'18%'}}>Tags</th>}
+                    <th style={{width:112}}>Type</th><th style={{width:154}}>Category</th>
+                    <th style={{width:156,textAlign:'right'}}>Amount</th>
+                    {details && <th style={{width:90}}>Recurring</th>}
+                    <th style={{width:40}} aria-label="Exclude"/>
+                  </tr></thead>
                   <tbody>
                     {filteredModalTransactions.map((tx, idx) => {
                       const isIncome = tx.type === 'income';
+                      const isSavings = !isIncome && (tx.type === 'savings' || tx.category === 'Savings');
                       const isDuplicate = duplicateIds.has(tx.id);
                       const isEditingThisTitle = editingTitleId === tx.id;
                       const activeCat = activeConfigs[tx.category] || categoryConfigs[tx.category];
@@ -1421,7 +578,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                         <tr
                           key={tx.id || idx}
                           style={{
-                            backgroundColor: isDuplicate ? '#fffbeb' : idx % 2 === 0 ? '#ffffff' : '#fafbfc',
+                            backgroundColor: isDuplicate ? 'var(--sunset)' : idx % 2 === 0 ? 'var(--bg-card)' : 'var(--bg-input)',
                             borderBottom: '1px solid var(--border-subtle)'
                           }}
                         >
@@ -1446,14 +603,14 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                                   borderRadius: '4px',
                                   border: '1.5px solid var(--color-primary)',
                                   outline: 'none',
-                                  backgroundColor: '#ffffff'
+                                  backgroundColor: 'var(--bg-card)'
                                 }}
                               />
                             ) : (
                               <span
-                                onDoubleClick={() => handleStartEditDate(tx)}
+                                onClick={() => handleStartEditDate(tx)}
                                 style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
-                                title="Double-click to edit date"
+                                title="Click to edit date"
                               >
                                 {tx.date}
                               </span>
@@ -1480,7 +637,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                                   fontWeight: 600,
                                   borderRadius: '5px',
                                   border: '1.5px solid var(--color-primary)',
-                                  backgroundColor: '#ffffff',
+                                  backgroundColor: 'var(--bg-card)',
                                   outline: 'none',
                                   boxSizing: 'border-box',
                                   boxShadow: '0 0 0 2px var(--color-primary-light)'
@@ -1489,7 +646,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                               />
                             ) : (
                               <div
-                                onDoubleClick={() => handleStartEditTitle(tx)}
+                                onClick={() => handleStartEditTitle(tx)}
                                 style={{
                                   display: 'inline-flex',
                                   alignItems: 'center',
@@ -1509,7 +666,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                                   e.currentTarget.style.backgroundColor = 'transparent';
                                   e.currentTarget.style.borderColor = 'transparent';
                                 }}
-                                title="Double-click to edit this transaction title"
+                                title="Click to edit this transaction title"
                               >
                                 <span
                                   style={{
@@ -1569,7 +726,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                           </td>
 
                           {/* Tags Column: Preset chips + Custom input */}
-                          <td style={{ padding: '6px 8px' }}>
+                          {details && <td style={{ padding: '6px 8px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '3px', flexWrap: 'wrap', minWidth: '150px' }}>
                               {(tx.tags || []).map((tag) => (
                                 <span
@@ -1648,7 +805,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                                             fontWeight: isMatched ? 700 : 600,
                                             padding: '1px 5px',
                                             borderRadius: '3px',
-                                            backgroundColor: isMatched ? 'var(--color-primary-light)' : '#f8fafc',
+                                            backgroundColor: isMatched ? 'var(--color-primary-light)' : 'var(--bg-canvas-subtle)',
                                             color: isMatched ? 'var(--color-primary)' : '#64748b',
                                             border: isMatched ? '1px solid var(--color-primary)' : '1px dashed #cbd5e1',
                                             cursor: 'pointer',
@@ -1684,7 +841,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                                         padding: '1px 5px',
                                         borderRadius: '3px',
                                         border: '1px solid var(--border-subtle)',
-                                        backgroundColor: '#ffffff',
+                                        backgroundColor: 'var(--bg-card)',
                                         outline: 'none',
                                         color: 'var(--text-main)'
                                       }}
@@ -1694,7 +851,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                                 );
                               })()}
                             </div>
-                          </td>
+                          </td>}
 
                           {/* Type Toggle */}
                           <td style={{ padding: '8px 10px', textAlign: 'center' }}>
@@ -1722,7 +879,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                               <span className="material-symbols-outlined" style={{ fontSize: '12px' }}>
                                 {isIncome ? 'arrow_downward' : 'arrow_upward'}
                               </span>
-                              <span>{isIncome ? 'Income (+)' : tx.type === 'savings' ? 'Savings' : 'Expense (-)'}</span>
+                              <span>{isIncome ? 'Income (+)' : isSavings ? 'Savings' : 'Expense (-)'}</span>
                             </button>
                           </td>
 
@@ -1737,7 +894,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                                 border: '1px solid var(--border-subtle)',
                                 fontSize: '11px',
                                 color: 'var(--text-main)',
-                                backgroundColor: '#ffffff',
+                                backgroundColor: 'var(--bg-card)',
                                 outline: 'none',
                                 maxWidth: '120px'
                               }}
@@ -1749,7 +906,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                               ))}
                             </select>
                             {suggestions.has(tx.id) && <button className="suggestion"
-                              title="Suggested from matching expenses in this account"
+                              title="Suggested from matching expenses or corrections in this review"
                               onClick={() => handleChangeCategory(tx.id, suggestions.get(tx.id)!)}>
                               Use {activeConfigs[suggestions.get(tx.id)!].label}
                             </button>}
@@ -1761,7 +918,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                               padding: '8px 10px',
                               textAlign: 'right',
                               fontWeight: 800,
-                              color: isIncome ? '#10b981' : '#ef4444',
+                              color: isIncome || isSavings ? 'var(--accent)' : 'var(--apricot)',
                               whiteSpace: 'nowrap'
                             }}
                           >
@@ -1786,13 +943,13 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                                   border: '1.5px solid var(--color-primary)',
                                   textAlign: 'right',
                                   outline: 'none',
-                                  backgroundColor: '#ffffff',
+                                  backgroundColor: 'var(--bg-card)',
                                   boxShadow: '0 0 0 2px var(--color-primary-light)'
                                 }}
                               />
                             ) : (
                               <div
-                                onDoubleClick={() => handleStartEditAmount(tx)}
+                                onClick={() => handleStartEditAmount(tx)}
                                 style={{
                                   display: 'inline-flex',
                                   alignItems: 'center',
@@ -1812,7 +969,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                                   e.currentTarget.style.backgroundColor = 'transparent';
                                   e.currentTarget.style.borderColor = 'transparent';
                                 }}
-                                title="Double-click or click pencil to edit amount"
+                                title="Click or click pencil to edit amount"
                               >
                                 {tx.balanceMismatch && (
                                   <span
@@ -1824,7 +981,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                                   </span>
                                 )}
                                 <span>
-                                  {isIncome ? '+' : tx.type === 'savings' ? '' : '-'}{formatCurrency(tx.amount)}
+                                  {isIncome ? '+' : isSavings ? '' : '-'}{formatCurrency(tx.amount)}
                                 </span>
                                 <span
                                   className="material-symbols-outlined"
@@ -1842,7 +999,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                           </td>
 
                           {/* Recurring Toggle */}
-                          <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                          {details && <td style={{ padding: '8px 10px', textAlign: 'center' }}>
                             <button
                               type="button"
                               onClick={() => handleToggleRecurring(tx.id)}
@@ -1856,8 +1013,8 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                                 fontWeight: 800,
                                 border: '1px solid',
                                 cursor: 'pointer',
-                                backgroundColor: tx.isRecurring ? '#eff6ff' : '#f8fafc',
-                                color: tx.isRecurring ? '#2563eb' : '#94a3b8',
+                                backgroundColor: tx.isRecurring ? '#eff6ff' : 'var(--bg-canvas-subtle)',
+                                color: tx.isRecurring ? '#2563eb' : 'var(--text-muted)',
                                 borderColor: tx.isRecurring ? '#bfdbfe' : '#e2e8f0',
                                 transition: 'all 120ms ease',
                                 whiteSpace: 'nowrap'
@@ -1869,7 +1026,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                               </span>
                               <span className="recurring-btn-text">{tx.isRecurring ? 'Recurring' : 'One-off'}</span>
                             </button>
-                          </td>
+                          </td>}
 
                           {/* Delete Row */}
                           <td style={{ padding: '8px 10px', textAlign: 'center' }}>
@@ -1879,7 +1036,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                               style={{
                                 background: 'transparent',
                                 border: 'none',
-                                color: '#94a3b8',
+                                color: 'var(--text-muted)',
                                 cursor: 'pointer',
                                 padding: '2px',
                                 display: 'inline-flex',
@@ -1898,237 +1055,22 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
               </div>
             </div>
 
-            {/* Modal Actions & Confirmation Warning */}
-            <div
-              style={{
-                padding: '1rem 1.5rem',
-                borderTop: '1px solid var(--border-subtle)',
-                backgroundColor: '#ffffff',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.5rem',
-                flexShrink: 0
-              }}
-            >
-              {confirmDuplicatesModal && duplicateCount > 0 && (
-                <div
-                  style={{
-                    padding: '8px 12px',
-                    borderRadius: '8px',
-                    backgroundColor: '#fffbeb',
-                    border: '1px solid #fcd34d',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    fontSize: '12px'
-                  }}
-                >
-                  <span style={{ color: '#92400e', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <AlertTriangle size={15} style={{ color: '#d97706', flexShrink: 0 }} />
-                    <span>{duplicateCount} duplicate transaction(s) detected. Are you sure you want to add them?</span>
-                  </span>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                      type="button"
-                      onClick={handleExcludeAllDuplicates}
-                      style={{
-                        padding: '4px 8px',
-                        borderRadius: '6px',
-                        backgroundColor: '#fef3c7',
-                        border: '1px solid #f59e0b',
-                        color: '#92400e',
-                        fontWeight: 700,
-                        fontSize: '11px',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      Exclude Duplicates
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleConfirmImport}
-                      style={{
-                        padding: '4px 10px',
-                        borderRadius: '6px',
-                        backgroundColor: '#d97706',
-                        color: '#ffffff',
-                        border: 'none',
-                        fontWeight: 800,
-                        fontSize: '11px',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      Yes, Import Anyway
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => {
-                    setParseResult(null);
-                    setModalTransactions([]);
-                    setConfirmDuplicatesModal(false);
-                    setShowVerifyConfirmModal(false);
-                  }}
-                >
-                  Cancel
-                </button>
-
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={handleConfirmImport}
-                  disabled={modalTransactions.length === 0}
-                >
-                  <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>add_task</span>
-                  <span>Import {modalTransactions.length} {modalTransactions.length === 1 ? 'transaction' : 'transactions'}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Verification & Confirmation Overlay Modal */}
-      {showVerifyConfirmModal && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(15, 23, 42, 0.75)',
-            backdropFilter: 'blur(6px)',
-            zIndex: 1200,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '1.25rem'
-          }}
-        >
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: 'var(--radius-xl)',
-              maxWidth: '520px',
-              maxHeight: '90dvh',
-              overflowY: 'auto',
-              width: '100%',
-              padding: '1.75rem',
-              boxShadow: 'var(--shadow-xl)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '1.25rem',
-              border: '1px solid var(--border-subtle)'
-            }}
-          >
-            {/* Title & Icon */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <div
-                style={{
-                  width: '42px',
-                  height: '42px',
-                  borderRadius: '12px',
-                  backgroundColor: '#fef3c7',
-                  color: '#d97706',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0
-                }}
-              >
-                <span className="material-symbols-outlined" style={{ fontSize: '24px' }}>warning</span>
-              </div>
-              <div>
-                <h3 style={{ fontSize: '1.125rem', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                  Verify Transaction Allocations
-                </h3>
-                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                  Final Confirmation Step before adding to your ledger
-                </span>
-              </div>
-            </div>
-
-            {/* Warning Message */}
-            <div style={{ padding: '0.875rem 1rem', borderRadius: '10px', backgroundColor: '#fffbeb', border: '1px solid #fcd34d', fontSize: '13px', color: '#92400e', lineHeight: 1.5, display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
-              <AlertTriangle size={18} style={{ color: '#d97706', flexShrink: 0, marginTop: '2px' }} />
-              <span>Bank e-Statements can occasionally list expenses under deposits or vice versa. Please verify that your <strong>Income</strong> and <strong>Expense</strong> totals match your expectations before importing.</span>
-            </div>
-
-            {/* Summary Grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-              <div style={{ padding: '0.875rem', borderRadius: '10px', backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', display: 'flex', flexDirection: 'column' }}>
-                <span style={{ fontSize: '11px', fontWeight: 700, color: '#166534', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <ArrowDownLeft size={14} /> Total Inflow ({incomeCount} items)
-                </span>
-                <span style={{ fontSize: '1.125rem', fontWeight: 800, color: '#15803d', marginTop: '4px' }}>
-                  {formatCurrency(computedTotalIncome)}
-                </span>
-              </div>
-
-              <div style={{ padding: '0.875rem', borderRadius: '10px', backgroundColor: '#fef2f2', border: '1px solid #fecdd3', display: 'flex', flexDirection: 'column' }}>
-                <span style={{ fontSize: '11px', fontWeight: 700, color: '#991b1b', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <ArrowUpRight size={14} /> Total Outflow ({expenseCount} items)
-                </span>
-                <span style={{ fontSize: '1.125rem', fontWeight: 800, color: '#b91c1c', marginTop: '4px' }}>
-                  {formatCurrency(computedTotalExpense)}
-                </span>
-              </div>
-            </div>
-
-            {/* Swap Types Shortcut Button inside Modal */}
-            <button
-              type="button"
-              onClick={handleFlipAllTypes}
-              style={{
-                width: '100%',
-                padding: '0.625rem 1rem',
-                borderRadius: '8px',
-                backgroundColor: '#f1f5f9',
-                border: '1px solid #cbd5e1',
-                color: '#334155',
-                fontWeight: 700,
-                fontSize: '12px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-                cursor: 'pointer'
-              }}
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>swap_horiz</span>
-              <span>Looks Inverted? Swap All Income ↔ Expense Types</span>
-            </button>
-
-            {/* Modal Footer Actions */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.25rem' }}>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => setShowVerifyConfirmModal(false)}
-              >
-                Go Back & Review Rows
+            <footer>
+              <button onClick={backToSource}>Back</button>
+              <p role="status">{confirmRisk ?
+                'Possible duplicates or balance mismatches remain. Import these entries anyway?' :
+                'Showing ' + filteredModalTransactions.length + ' of ' + modalTransactions.length + '. Filters only change this view.'}</p>
+              <button className="import-primary" disabled={!modalTransactions.length} onClick={handleConfirmImport}>
+                {confirmRisk ? 'Import anyway' : 'Import all ' + modalTransactions.length + (modalTransactions.length === 1 ? ' entry' : ' entries')}
               </button>
-
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={executeFinalImport}
-                style={{ backgroundColor: '#10b981', borderColor: '#059669' }}
-              >
-                <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>check_circle</span>
-                <span>Confirm & Import Ledger</span>
-              </button>
-            </div>
+            </footer>
           </div>
         </div>
       )}
 
       {/* Interactive Column Mapper Modal */}
       {isColumnMapperOpen && parseResult && (
-        <ColumnMapperModal
+        <div className="mapper-surface"><ColumnMapperModal
           isOpen={isColumnMapperOpen}
           onClose={() => setIsColumnMapperOpen(false)}
           rawColumns={parseResult.rawColumns || ['Date', 'Ref No', 'Description', 'Debit', 'Credit', 'Balance']}
@@ -2137,10 +1079,11 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
           onApplyMapping={(mappedTxs) => {
             const detected = detectRecurringTransactions(mappedTxs, existingTransactions);
             setBeforeChange(null);
+            setCorrections(new Set());
             setFilterType('all');
             setModalTransactions(detected);
           }}
-        />
+        /></div>
       )}
         </div>, document.body)}
     </div>

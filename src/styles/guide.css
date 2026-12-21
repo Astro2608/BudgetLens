@@ -1,0 +1,67 @@
+.guide {
+  margin:auto;
+  width:min(490px,94vw);
+  max-height:92dvh;
+  padding:0;
+  background:var(--bg-card);
+  border:1px solid var(--border-card);
+  color:var(--text-main);
+  border-radius:24px;
+  box-shadow:var(--shadow-xl);
+}
+.guide::backdrop {background:#100e27b8;backdrop-filter:blur(7px)}
+.guide .welcome-sky {height:clamp(75px,18vh,150px)}
+.guide-content,.guide-example {display:grid;gap:14px;min-width:0}
+.guide-content {padding:clamp(16px,4vw,26px)}
+.guide-content progress {width:100%;height:6px;accent-color:var(--action)}
+.guide-content header,.guide-content footer,.guide-content button,.entry-notice,.entry-preview {
+  display:flex;align-items:center;gap:9px;
+}
+.guide-content header,.guide-content label,.guide-content button,.entry-notice button {
+  color:var(--accent);font:700 13px var(--font-family);
+}
+.guide-content h2 {font-size:22px;letter-spacing:-.6px;line-height:1.24;outline:0}
+.guide-content p,.entry-preview {font-size:14px;line-height:1.55;color:var(--text-muted)}
+.guide-content output {padding:14px;background:linear-gradient(110deg,var(--lavender),var(--sunset));border-radius:14px;font-weight:750;overflow-wrap:anywhere}
+.guide-content input {display:block;margin-top:6px;color:var(--text-main);background:var(--bg-input);width:100%;padding:12px;border-radius:12px;border:1px solid var(--border-subtle);font-size:18px}
+.guide-content footer {justify-content:space-between;border-top:1px solid var(--border-card);padding-top:12px}
+.guide-link,.guide-content footer button:first-child,.entry-notice button {border:0;background:none;cursor:pointer;padding:8px 0}
+.guide-content button {min-height:40px;cursor:pointer}
+.guide-content button.action {color:white;padding:11px 18px}
+.guide-link:hover,.entry-notice button:hover {text-decoration:underline}
+.welcome-body .welcome-entry {background:var(--lavender);border-radius:12px;padding:12px}
+.welcome-sky button {background:#211e51bd;cursor:pointer}
+.quick-fields input {font-size:16px}
+.quick-fields input:first-child {font-weight:750;border-color:var(--accent)}
+.quick-fields button:disabled {background:var(--bg-canvas-subtle);color:var(--text-muted);cursor:default;box-shadow:none}
+.entry-preview {flex-wrap:wrap;gap:4px 14px;font-size:13px}
+.entry-preview strong {color:var(--text-main);font-variant-numeric:tabular-nums}
+.entry-notice {
+  position:fixed;z-index:99;bottom:18px;right:18px;
+  width:max-content;max-width:calc(100vw - 36px);
+  background:var(--bg-card);border:1px solid var(--border-subtle);box-shadow:var(--shadow-xl);
+  border-radius:18px;padding:10px 14px;font-size:13px;
+}
+.entry-notice>div {min-width:0;overflow-wrap:anywhere}
+.entry-notice small {color:var(--text-muted);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}
+.entry-notice button {min-height:40px;padding:6px}
+.entry-notice button:last-child {font-size:19px}
+.entry-symbol {flex:none;display:grid;place-items:center;background:var(--lavender);color:var(--accent);border-radius:50%;width:34px;height:34px;font-size:20px}
+.entry-symbol.expense {background:var(--sunset);color:var(--apricot)}
+@media(prefers-reduced-motion:no-preference) {
+  .guide[open],.guide-example,.entry-notice,.entry-preview strong {animation:settle 210ms var(--ease)}
+  .entry-symbol {animation:direction 320ms var(--ease)}
+  .entry-symbol.expense {animation-direction:reverse}
+  @keyframes direction {from {transform:translate(3px,-3px)} to {transform:translate(-1px,1px)}}
+}
+@media(max-height:620px) {.guide .welcome-sky {height:50px}.guide .welcome-sky button {top:8px}}
+
+.guide-content .reset-check {display:flex;align-items:center;gap:10px;line-height:1.5;cursor:pointer}
+.guide-content .reset-check input {margin:0;width:18px;height:18px;accent-color:var(--action)}
+.guide-content .reset-check ~ footer .action {background:#a63342}
+.guide-content .reset-check ~ footer .action:disabled {background:var(--bg-canvas-subtle);color:var(--text-muted);cursor:default}
+
+.btn-primary:disabled {cursor:default;box-shadow:none;color:var(--text-muted);background:var(--bg-canvas-subtle)}
+.guide-content progress::-webkit-progress-bar {background:var(--bg-canvas-subtle);border-radius:8px}
+.guide-content progress::-webkit-progress-value {background:var(--accent);border-radius:8px}
+.guide-content progress {appearance:none}

@@ -1,18 +1,27 @@
+import { useEffect, useState } from 'react';
 import { Menu, Compass, HardDrive } from 'lucide-react';
 import { AccountSwitcher } from './AccountSwitcher';
 import { ThemeToggle } from './ThemeToggle';
 
 interface HeaderProps {
+  saving: boolean;
   onStartTour: () => void;
   onMenu: () => void;
 }
 
-export function Header({ onStartTour, onMenu }: HeaderProps) {
+export function Header({ saving, onStartTour, onMenu }: HeaderProps) {
+  const [offlineReady, setOfflineReady] = useState(false);
+  useEffect(() => {
+    if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+    let mounted = true;
+    navigator.serviceWorker.ready.then(() => { if (mounted) setOfflineReady(true); });
+    return () => { mounted = false; };
+  }, []);
   return <header className="top-header">
     <div className="header-main-bar">
       <button className="mobile-nav" aria-label="Open navigation" onClick={onMenu}><Menu size={21}/></button>
-      <AccountSwitcher/>
-      <span className="local-label"><HardDrive size={16}/> Local storage</span>
+      <div inert={saving} title={saving ? "Finish saving before switching accounts" : undefined}><AccountSwitcher/></div>
+      <span className="local-label"><HardDrive size={16}/> {offlineReady ? 'Ready offline' : 'Local storage'}</span>
       <ThemeToggle/>
 
       <div className="utility-actions">

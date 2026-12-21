@@ -113,199 +113,58 @@ export function generateChartBuckets(
   timeframe: TimeframeFilter,
   configs: Record<CategoryKey, CategoryConfig> = DEFAULT_CATEGORY_CONFIGS
 ): ChartBucket[] {
-  const sortedTxs = [...transactions].sort(
-    (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
-  );
-
-  const MS_PER_DAY = 1000 * 60 * 60 * 24;
-  const now = new Date();
-  now.setHours(23, 59, 59, 999);
-
-  let buckets: ChartBucket[] = [];
-
-  if (timeframe === '1M') {
-    // 30 days divided into 30 individual daily bins (1 day per bar), anchored strictly to Today
-    const totalBins = 30;
-    const binDuration = 1 * MS_PER_DAY;
-    const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
-    const startTime = todayEnd - totalBins * binDuration + 1;
-
-    for (let i = 0; i < totalBins; i++) {
-      const bStart = new Date(startTime + i * binDuration);
-      const bEnd = new Date(startTime + (i + 1) * binDuration - 1);
-      const labelDate = bEnd;
-      buckets.push({
-        label: `${labelDate.getDate()} ${labelDate.toLocaleString('default', { month: 'short' })}`,
-        startDate: bStart.toISOString().split('T')[0],
-        endDate: bEnd.toISOString().split('T')[0],
-        totalInflow: 0,
-        totalOutflow: 0,
-        inflowCategories: [],
-        outflowCategories: []
-      });
-    }
-
-    // Allocate transactions (any transactions older than 15 bins are discarded to the left)
-    sortedTxs.forEach((tx) => {
-      const tTime = new Date(tx.date + 'T12:00:00').getTime();
-      if (tTime >= startTime && tTime <= todayEnd) {
-        const binIndex = Math.min(
-          totalBins - 1,
-          Math.max(0, Math.floor((tTime - startTime) / binDuration))
-        );
-        const bucket = buckets[binIndex];
-        const amt = Math.abs(Number(tx.amount)) || 0;
-        const catConfig = getCategoryConfig(tx.category, configs);
-
-        if (tx.type === 'income') {
-          bucket.totalInflow += amt;
-          const existing = bucket.inflowCategories.find((c) => c.category === tx.category);
-          if (existing) existing.amount += amt;
-          else bucket.inflowCategories.push({ category: tx.category, amount: amt, color: catConfig.color });
-        } else if (tx.type === 'expense' && tx.category !== 'Savings') {
-          bucket.totalOutflow += amt;
-          const existing = bucket.outflowCategories.find((c) => c.category === tx.category);
-          if (existing) existing.amount += amt;
-          else bucket.outflowCategories.push({ category: tx.category, amount: amt, color: catConfig.color });
-        }
-      }
+  if (!transactions.length) return [];
+  // Use UTC for calendar arithmetic only. Ledger dates are civil dates without a time zone.
+  const day = 86400000;
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  const last = transactions.reduce((end, row) => row.date > end ? row.date : end, '');
+  const anchor = Date.parse(last);
+  if (!Number.isFinite(anchor)) return [];
+  const buckets: ChartBucket[] = [];
+  const add = (start: number, end: number, label: string) => {
+    buckets.push({
+      label, startDate: iso(start), endDate: iso(Math.min(anchor, end)),
+      totalInflow: 0, totalOutflow: 0, inflowCategories: [], outflowCategories: [],
     });
-  } else if (timeframe === '3M') {
-    // 13 weekly bins (91 days), anchored strictly to Today
-    const totalBins = 13;
-    const binDuration = 7 * MS_PER_DAY;
-    const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
-    const startTime = todayEnd - totalBins * binDuration + 1;
-
-    for (let i = 0; i < totalBins; i++) {
-      const bStart = new Date(startTime + i * binDuration);
-      const bEnd = new Date(startTime + (i + 1) * binDuration - 1);
-      const labelDate = bEnd;
-      buckets.push({
-        label: `${labelDate.getDate()} ${labelDate.toLocaleString('default', { month: 'short' })}`,
-        startDate: bStart.toISOString().split('T')[0],
-        endDate: bEnd.toISOString().split('T')[0],
-        totalInflow: 0,
-        totalOutflow: 0,
-        inflowCategories: [],
-        outflowCategories: []
-      });
+  };
+  const month = new Intl.DateTimeFormat('en', {month: 'short', timeZone: 'UTC'});
+  if (timeframe === 'ALL') {
+    // Only draw years with records. Never truncate the totals on long histories.
+    const years = [...new Set(transactions.map(row => row.date.slice(0, 4)))].sort();
+    for (const year of years) {
+      add(Date.parse(year + '-01-01'), Date.parse(year + '-12-31'), year);
     }
-
-    sortedTxs.forEach((tx) => {
-      const tTime = new Date(tx.date + 'T12:00:00').getTime();
-      if (tTime >= startTime && tTime <= todayEnd) {
-        const binIndex = Math.min(
-          totalBins - 1,
-          Math.max(0, Math.floor((tTime - startTime) / binDuration))
-        );
-        const bucket = buckets[binIndex];
-        const amt = Math.abs(Number(tx.amount)) || 0;
-        const catConfig = getCategoryConfig(tx.category, configs);
-
-        if (tx.type === 'income') {
-          bucket.totalInflow += amt;
-          const existing = bucket.inflowCategories.find((c) => c.category === tx.category);
-          if (existing) existing.amount += amt;
-          else bucket.inflowCategories.push({ category: tx.category, amount: amt, color: catConfig.color });
-        } else if (tx.type === 'expense' && tx.category !== 'Savings') {
-          bucket.totalOutflow += amt;
-          const existing = bucket.outflowCategories.find((c) => c.category === tx.category);
-          if (existing) existing.amount += amt;
-          else bucket.outflowCategories.push({ category: tx.category, amount: amt, color: catConfig.color });
-        }
-      }
-    });
   } else if (timeframe === '1Y') {
-    // 12 calendar months ending in current month
-    const curYear = now.getFullYear();
-    const curMonth = now.getMonth();
-
-    for (let i = 11; i >= 0; i--) {
-      const mDate = new Date(curYear, curMonth - i, 1);
-      const mEnd = new Date(curYear, curMonth - i + 1, 0, 23, 59, 59);
-      buckets.push({
-        label: mDate.toLocaleString('default', { month: 'short' }),
-        startDate: mDate.toISOString().split('T')[0],
-        endDate: mEnd.toISOString().split('T')[0],
-        totalInflow: 0,
-        totalOutflow: 0,
-        inflowCategories: [],
-        outflowCategories: []
-      });
+    const date = new Date(anchor);
+    date.setUTCDate(1);
+    date.setUTCMonth(date.getUTCMonth() - 11);
+    for (let i = 0; i < 12; i++) {
+      const start = date.getTime();
+      date.setUTCMonth(date.getUTCMonth() + 1);
+      add(start, date.getTime() - day, month.format(start));
     }
-
-    sortedTxs.forEach((tx) => {
-      const tDate = new Date(tx.date);
-      const bucket = buckets.find((b) => {
-        const bStart = new Date(b.startDate);
-        const bEnd = new Date(b.endDate);
-        bEnd.setHours(23, 59, 59, 999);
-        return tDate >= bStart && tDate <= bEnd;
-      });
-
-      if (bucket) {
-        const amt = Math.abs(Number(tx.amount)) || 0;
-        const catConfig = getCategoryConfig(tx.category, configs);
-
-        if (tx.type === 'income') {
-          bucket.totalInflow += amt;
-          const existing = bucket.inflowCategories.find((c) => c.category === tx.category);
-          if (existing) existing.amount += amt;
-          else bucket.inflowCategories.push({ category: tx.category, amount: amt, color: catConfig.color });
-        } else if (tx.type === 'expense' && tx.category !== 'Savings') {
-          bucket.totalOutflow += amt;
-          const existing = bucket.outflowCategories.find((c) => c.category === tx.category);
-          if (existing) existing.amount += amt;
-          else bucket.outflowCategories.push({ category: tx.category, amount: amt, color: catConfig.color });
-        }
-      }
-    });
   } else {
-    // ALL - yearly bins
-    const earliestYear = sortedTxs.length > 0 ? new Date(sortedTxs[0].date).getFullYear() : now.getFullYear() - 1;
-    const latestYear = now.getFullYear();
-    const minYear = Math.min(earliestYear, latestYear - 1); // guarantee at least 2 bars
-
-    for (let y = minYear; y <= latestYear; y++) {
-      const yStart = new Date(y, 0, 1);
-      const yEnd = new Date(y, 11, 31, 23, 59, 59);
-      buckets.push({
-        label: `${y}`,
-        startDate: yStart.toISOString().split('T')[0],
-        endDate: yEnd.toISOString().split('T')[0],
-        totalInflow: 0,
-        totalOutflow: 0,
-        inflowCategories: [],
-        outflowCategories: []
-      });
-    }
-
-    sortedTxs.forEach((tx) => {
-      const tYear = new Date(tx.date).getFullYear();
-      const bucket = buckets.find((b) => b.label === `${tYear}`);
-      if (bucket) {
-        const amt = Math.abs(Number(tx.amount)) || 0;
-        const catConfig = getCategoryConfig(tx.category, configs);
-
-        if (tx.type === 'income') {
-          bucket.totalInflow += amt;
-          const existing = bucket.inflowCategories.find((c) => c.category === tx.category);
-          if (existing) existing.amount += amt;
-          else bucket.inflowCategories.push({ category: tx.category, amount: amt, color: catConfig.color });
-        } else if (tx.type === 'expense' && tx.category !== 'Savings') {
-          bucket.totalOutflow += amt;
-          const existing = bucket.outflowCategories.find((c) => c.category === tx.category);
-          if (existing) existing.amount += amt;
-          else bucket.outflowCategories.push({ category: tx.category, amount: amt, color: catConfig.color });
-        }
-      }
-    });
-
-    if (buckets.length > 31) {
-      buckets = buckets.slice(-31);
+    const width = timeframe === '1M' ? 1 : 7;
+    for (let i = width === 1 ? 30 : 13; i > 0; i--) {
+      const start = anchor - (width * i - 1) * day;
+      add(start, start + (width - 1) * day, month.format(start) + ' ' + new Date(start).getUTCDate());
     }
   }
 
+  const byYear = new Map(buckets.map(bucket => [bucket.label, bucket]));
+  for (const row of transactions) {
+    const incoming = row.type === 'income';
+    if (!incoming && (row.type !== 'expense' || row.category === 'Savings')) continue;
+    const bucket = timeframe === 'ALL' ? byYear.get(row.date.slice(0, 4))
+      : buckets.find(b => row.date >= b.startDate && row.date <= b.endDate);
+    const amount = Math.abs(row.amount);
+    if (!bucket || !amount || !Number.isFinite(amount)) continue;
+    const entries = incoming ? bucket.inflowCategories : bucket.outflowCategories;
+    if (incoming) bucket.totalInflow += amount;
+    else bucket.totalOutflow += amount;
+    const entry = entries.find(item => item.category === row.category);
+    if (entry) entry.amount += amount;
+    else entries.push({category: row.category, amount, color: getCategoryConfig(row.category, configs).color});
+  }
   return buckets;
 }

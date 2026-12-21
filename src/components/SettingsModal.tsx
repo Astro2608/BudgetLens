@@ -10,6 +10,7 @@ import {
 } from '../utils/bankTemplates';
 
 interface SettingsModalProps {
+  openBackup: boolean;
   isOpen: boolean;
   onClose: () => void;
   categoryConfigs: Record<CategoryKey, CategoryConfig>;
@@ -28,6 +29,7 @@ const AVAILABLE_ICONS = [
 ];
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
+  openBackup,
   isOpen,
   onClose,
   categoryConfigs,
@@ -41,6 +43,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [localConfigs, setLocalConfigs] = useState<Record<CategoryKey, CategoryConfig>>(categoryConfigs);
   const [localBalance, setLocalBalance] = useState<string>(initialBalance.toString());
   const [activeTab, setActiveTab] = useState<'categories' | 'balance' | 'bank_templates' | 'recovery'>('categories');
+  useEffect(() => {
+    if (isOpen && openBackup) setActiveTab('recovery');
+  }, [isOpen, openBackup]);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [savedBankTemplates, setSavedBankTemplates] = useState<BankTemplate[]>([]);
 
@@ -211,12 +216,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       colorMap.set(entry.color, entry.label);
     }
 
-    onSaveCategoryConfigs(localConfigs);
-
-    const parsedBalance = parseFloat(localBalance);
-    if (!isNaN(parsedBalance) && parsedBalance >= 0) {
-      onSaveInitialBalance(parsedBalance);
+    const balance = Number(localBalance);
+    if (!localBalance.trim() || !Number.isFinite(balance)) {
+      setActiveTab('balance');
+      alert('Enter a valid opening balance before saving.');
+      return;
     }
+    onSaveCategoryConfigs(localConfigs);
+    onSaveInitialBalance(balance);
 
     setSaveSuccess(true);
     setTimeout(() => {
@@ -745,10 +752,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                 <div>
                   <label style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-main)', display: 'block', marginBottom: '4px' }}>
-                    Initial Baseline Opening Balance ({currencyCode})
+                    Opening balance ({currencyCode})
                   </label>
                   <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '0.75rem' }}>
-                    This represents your liquid starting capital before recorded transactions. The total balance and runway longevity automatically calculate from this baseline.
+                    Enter your balance immediately before the first transaction in this account. A negative amount represents an overdraft.
                   </p>
                   <div style={{ position: 'relative', maxWidth: '320px' }}>
                     <span style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', fontWeight: 800, color: 'var(--text-muted)', fontSize: '14px' }}>
@@ -756,8 +763,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </span>
                     <input
                       type="number"
-                      step="any"
-                      min="0"
+                      step={currencyCode === "JPY" ? "1" : "0.01"}
+                      required
                       value={localBalance}
                       onChange={(e) => setLocalBalance(e.target.value)}
                       style={{
@@ -791,7 +798,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     info
                   </span>
                   <p style={{ fontSize: '12px', color: '#115e59', lineHeight: 1.45, margin: 0 }}>
-                    Formula applied: <strong>Current Bank Balance = Baseline + Total Inflow - Total Outflow (excluding Savings)</strong>.
+                    <strong>Ledger balance = opening balance + income − expenses.</strong> Savings transfers stay in your balance.
                   </p>
                 </div>
               </div>

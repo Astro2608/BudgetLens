@@ -1,121 +1,33 @@
-// BudgetLens Service Worker — v6 Smart Auto-Discovery Cache
-// ─────────────────────────────────────────────────────────────────────────────
-// Automatically parses index.html on install to find and pre-cache all compiled
-// Vite JS & CSS bundle assets upfront so the PWA is 100% functional offline.
+// Vite emits this local asset inventory alongside each production release.
+importScripts('/sw-assets.js');
+const CACHE_NAME = 'budgetlens-' + self.releaseId;
+const shell = ['/index.html', '/manifest.json', '/icon-192.png', '/icon-512.jpg',
+  '/sample_bank_statement.csv', ...self.releaseAssets];
 
-const CACHE_NAME = 'budgetlens-v6';
-
-const SHELL_ASSETS = [
-  '/',
-  '/index.html',
-  '/manifest.json',
-  '/icon-192.png',
-  '/icon-512.jpg',
-];
-
-// ─── Install: Pre-cache App Shell AND Auto-Discover Vite Bundle Assets ───────
-self.addEventListener('install', (event) => {
-  console.log('[BudgetLens SW] Installing cache:', CACHE_NAME);
-  event.waitUntil(
-    caches.open(CACHE_NAME).then(async (cache) => {
-      // 1. Pre-cache explicit shell assets
-      await cache.addAll(SHELL_ASSETS).catch((err) => {
-        console.warn('[BudgetLens SW] Basic shell pre-cache warning:', err);
-      });
-
-      // 2. Fetch index.html, parse all JS & CSS bundle URLs, and pre-cache them upfront!
-      try {
-        const response = await fetch('/index.html');
-        if (response.ok) {
-          const html = await response.text();
-          // Extract src="/assets/..." and href="/assets/..."
-          const matches = html.match(/(?:src|href)=["'](\/assets\/[^"']+)["']/g) || [];
-          const assets = Array.from(
-            new Set(matches.map((m) => m.replace(/^(?:src|href)=["']/, '').replace(/["']$/, '')))
-          );
-          if (assets.length > 0) {
-            console.log('[BudgetLens SW] Auto-caching Vite bundle assets for offline use:', assets);
-            await cache.addAll(assets);
-          }
-        }
-      } catch (err) {
-        console.warn('[BudgetLens SW] Could not pre-fetch bundle assets during SW install:', err);
-      }
-    })
-  );
-  // Activate immediately
-  self.skipWaiting();
+self.addEventListener('install', event => {
+  // A failed download must leave the previous working version in control.
+  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(shell)));
 });
 
-// ─── Activate: Purge older cache versions ────────────────────────────────────
-self.addEventListener('activate', (event) => {
-  console.log('[BudgetLens SW] Activating:', CACHE_NAME);
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((k) => k.startsWith('budgetlens-') && k !== CACHE_NAME)
-          .map((k) => {
-            console.log('[BudgetLens SW] Deleting old cache:', k);
-            return caches.delete(k);
-          })
-      )
-    )
-  );
-  // Control all open clients immediately
-  self.clients.claim();
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(key => key.startsWith('budgetlens-') && key !== CACHE_NAME)
+      .map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
-// ─── Fetch: Cache-First with Stale-While-Revalidate Background Refresh ───────
-self.addEventListener('fetch', (event) => {
+self.addEventListener('fetch', event => {
   const { request } = event;
   const url = new URL(request.url);
-
-  // Only handle GET requests from our own origin
   if (request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
-
-  const isNavigation = request.mode === 'navigate';
-
-  event.respondWith(
-    caches.open(CACHE_NAME).then(async (cache) => {
-      const cachedResponse = await cache.match(request);
-
-      // 1. IF CACHED: Return cached response immediately for instant offline load!
-      if (cachedResponse) {
-        // Background refresh when online
-        fetch(request)
-          .then((networkResponse) => {
-            if (networkResponse && networkResponse.status === 200 && networkResponse.type !== 'opaque') {
-              cache.put(request, networkResponse.clone());
-            }
-          })
-          .catch(() => {
-            /* Silent catch when offline */
-          });
-        return cachedResponse;
-      }
-
-      // 2. IF NOT CACHED: Try fetching from network
-      try {
-        const networkResponse = await fetch(request);
-        if (networkResponse && networkResponse.status === 200 && networkResponse.type !== 'opaque') {
-          cache.put(request, networkResponse.clone());
-        }
-        return networkResponse;
-      } catch (error) {
-        // 3. OFFLINE FALLBACKS if network failed and asset wasn't cached:
-
-        // Navigation fallback: return cached SPA shell (/index.html)
-        if (isNavigation) {
-          const fallbackHtml = (await cache.match('/index.html')) || (await cache.match('/'));
-          if (fallbackHtml) return fallbackHtml;
-        }
-
-        return new Response('Offline - Asset unavailable', {
-          status: 503,
-          statusText: 'Service Unavailable',
-        });
-      }
-    })
-  );
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(request.mode === 'navigate' ? '/index.html' : request);
+    if (cached) return cached;
+    // No runtime caching of user files, requests or data.
+    try { return await fetch(request); }
+    catch { return new Response('Offline - Asset unavailable', {status: 503}); }
+  })());
 });

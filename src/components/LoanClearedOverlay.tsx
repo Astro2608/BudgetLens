@@ -194,7 +194,7 @@ export const LoanClearedOverlay: React.FC<LoanClearedOverlayProps> = ({
           <span className="material-symbols-outlined" style={{ fontSize: '13px' }}>
             verified_user
           </span>
-          <span>Recorded permanently in Account History</span>
+          <span>Recorded in Account History</span>
         </div>
 
         {/* Subtle bottom auto-dismiss progress hairline */}

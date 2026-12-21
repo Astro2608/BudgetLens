@@ -1,3 +1,4 @@
+import { downloadLedgerBackup } from './utils/accountBackup';
 import { LedgerRecovery } from './components/LedgerRecovery';
 import { WeeklyReview } from './components/WeeklyReview';
 import { RunwayPlan } from './components/RunwayPlan';
@@ -81,6 +82,17 @@ const AppContent: React.FC = () => {
     setActiveSubAccountId(null);
     window.scrollTo(0, 0);
   };
+  const [entryRequested, requestEntry] = useState(false);
+  const startEntry = () => {
+    navigate('ledger');
+    requestEntry(true);
+  };
+  useEffect(() => {
+    if (!entryRequested) return;
+    document.getElementById('quick-amount')?.focus();
+    requestEntry(false);
+  }, [entryRequested]);
+
   const [menuOpen, setMenuOpen] = useState(false);
   const [manualTour, setManualTour] = useState<boolean>(false);
 
@@ -91,6 +103,7 @@ const AppContent: React.FC = () => {
   const [celebrationEntry, setCelebrationEntry] = useState<AccountHistoryEntry | null>(null);
   const [highlightedHistoryId, setHighlightedHistoryId] = useState<string | null>(null);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
+  const [openBackup, setOpenBackup] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -235,6 +248,16 @@ const AppContent: React.FC = () => {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  useEffect(() => {
+    if (saveState === 'saved') return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [saveState]);
+
   // The keyed workspace starts fresh for every account. Opening one never writes it.
   const hydrated = React.useRef(false);
   useEffect(() => {
@@ -264,13 +287,21 @@ const AppContent: React.FC = () => {
   // Compute live financial summary using dynamic baseline & category configs
   const summary = calculateFinanceSummary(transactions, initialBalance, categoryConfigs);
 
+  const [undoEntry, setUndoEntry] = useState<{
+    before: Transaction[]; after: Transaction[]; verb: string; tx: Transaction;
+  }>();
+  const changeEntry = (after: Transaction[], verb: string, tx: Transaction) => {
+    setUndoEntry({before: transactions, after, verb, tx});
+    setTransactions(after);
+    setToast(null);
+  };
+
   const handleAddTransaction = (newTx: Omit<Transaction, 'id'>) => {
     const tx: Transaction = {
       ...newTx,
       id: `tx-${Date.now()}`
     };
-    setTransactions((prev) => [tx, ...prev]);
-    showToast(tx.title, tx.amount, tx.type, String(tx.category));
+    changeEntry([tx, ...transactions], 'Added', tx);
   };
 
   const [lastImport, setLastImport] = useState<{ before: Transaction[]; after: Transaction[] } | null>(null);
@@ -295,13 +326,13 @@ const AppContent: React.FC = () => {
   };
 
   const handleDeleteTransaction = (id: string) => {
-    setTransactions((prev) => prev.filter(t => t.id !== id));
+    const row = transactions.find(t => t.id === id);
+    if (row) changeEntry(transactions.filter(t => t.id !== id), 'Deleted', row);
   };
 
   const handleUpdateTransaction = (updatedTx: Transaction) => {
     const updatedList = transactions.map((t) => (t.id === updatedTx.id ? updatedTx : t));
-    setTransactions(updatedList);
-    showToast(updatedTx.title, updatedTx.amount, updatedTx.type, `Updated #${updatedTx.category}`);
+    changeEntry(updatedList, 'Updated', updatedTx);
   };
 
   const handleAddLoan = (loan: Omit<Loan, 'id'>) => {
@@ -380,26 +411,28 @@ const AppContent: React.FC = () => {
     );
   };
 
-  const [postResetNotice, setPostResetNotice] = useState<{
-    format: ExportFormatChoice;
-    fileName?: string;
-  } | null>(null);
-
-  // Safe Archival & Reset Workspace to $0.00
-  const handleArchiveAndReset = (exportFormat: ExportFormatChoice) => {
-    let exportedFileName = '';
+  const exportBeforeReset = (format: ExportFormatChoice) => {
+    if (format === 'json') {
+      downloadLedgerBackup({
+        format: 'budgetlens-ledger', version: 1, createdAt: new Date().toISOString(),
+        accountName: activeAccount.name, currency: activeAccount.currency,
+        openingBalance: initialBalance, transactions,
+      });
+      return;
+    }
     const dateStr = new Date().toISOString().split('T')[0];
     const safeName = activeAccount.name.replace(/[^a-zA-Z0-9_-]/g, '_');
 
-    if (exportFormat === 'csv' && transactions.length > 0) {
-      exportedFileName = `budgetlens_${safeName}_export_${dateStr}.csv`;
-      exportToCSV(transactions, exportedFileName);
-    } else if (exportFormat === 'md' && transactions.length > 0) {
-      exportedFileName = `budgetlens_${safeName}_export_${dateStr}.md`;
-      exportToMarkdown(transactions, activeAccount.currency, exportedFileName);
-    }
+    const file = 'budgetlens_' + safeName + '_export_' + dateStr + '.' + format;
+    if (format === 'csv') exportToCSV(transactions, file);
+    else exportToMarkdown(transactions, activeAccount.currency, file);
+  };
 
-    // Reset state to clean 0
+  const resetLedger = () => {
+    setUndoEntry(undefined);
+    setLastImport(null);
+    try { localStorage.removeItem(getScopedKey('quicklog_amounts', activeAccount.id)); } catch { /* optional cache */ }
+    navigate('');
     setTransactions([]);
     setLoans([]);
     setAccountHistory([]);
@@ -408,12 +441,7 @@ const AppContent: React.FC = () => {
 
     setIsResetModalOpen(false);
 
-    // Display saved location directory alert modal
-    setPostResetNotice({
-      format: exportFormat,
-      fileName: exportedFileName
-    });
-    showToast(`${activeAccount.name} Initialized`, 0, 'income', 'Reset to fresh balance');
+    setToast(null);
   };
 
   // Show a themed loading splash while IndexedDB hydrates — prevents blank flash in all browsers
@@ -484,18 +512,22 @@ const AppContent: React.FC = () => {
       {/* First-run welcome screen — shown once on fresh install */}
       {showWelcome && (
         <WelcomeScreen
+          onEntry={() => { handleWelcomeDismiss(); startEntry(); }}
           onDismiss={handleWelcomeDismiss}
           onImport={() => { handleWelcomeDismiss(); setIsImportModalOpen(true); }}
           onStartTour={handleWelcomeStartTour}
         />
       )}
       
-      {/* Interactive Tour (Spotlight & Mask) */}
-      <DashboardTour
-        manualRun={manualTour}
-        onTourEnd={() => setManualTour(false)}
-      />
-      
+      {manualTour && <DashboardTour finish={page => {
+        setManualTour(false);
+        if (page === 'backup') {
+          setOpenBackup(true);
+          setIsSettingsOpen(true);
+        } else if (page === 'ledger') startEntry();
+        else if (page) navigate(page);
+      }}/>}
+
       {/* Sidebar */}
       <Sidebar
         inactive={showWelcome}
@@ -531,9 +563,9 @@ const AppContent: React.FC = () => {
       {/* Main Wrapper */}
       <div className="main-wrapper" inert={showWelcome}>
         {/* Workspace controls */}
-        <Header
+        <Header saving={saveState !== "saved"}
           onMenu={() => setMenuOpen(true)}
-          onStartTour={() => { navigate(''); setManualTour(true); }}
+          onStartTour={() => setManualTour(true)}
         />
 
         {/* Workspace Content */}
@@ -591,7 +623,7 @@ const AppContent: React.FC = () => {
             </>}
             {!section && <WeeklyReview rows={transactions} summary={summary} open={() => navigate('ledger')}/>}
             {(!section || section === 'ledger') &&
-              <QuickEntryBar onAddTransaction={handleAddTransaction} categoryConfigs={categoryConfigs}/>}
+              <QuickEntryBar transactions={transactions} summary={summary} onAddTransaction={handleAddTransaction} categoryConfigs={categoryConfigs}/>}
             {section === 'ledger' && <div id="ledger" className="tour-ledger">
               <TransactionLedger
                 transactions={transactions}
@@ -600,13 +632,13 @@ const AppContent: React.FC = () => {
                 onDeleteTransaction={handleDeleteTransaction}
               />
             </div>}
-            {(section === 'cashflow' || manualTour) && <div id="cashflow" className="tour-chart">
+            {(section === 'cashflow') && <div id="cashflow" className="tour-chart">
               <CashflowChart
                 transactions={transactions}
                 categoryConfigs={categoryConfigs}
               />
             </div>}
-            {(section === 'breakdown' || manualTour) && <>
+            {(section === 'breakdown') && <>
               <div id="breakdown" className="tour-donut">
                 <CategoryExpenditureDonut
                   transactions={transactions}
@@ -727,8 +759,9 @@ const AppContent: React.FC = () => {
 
       {/* Settings Modal */}
       <SettingsModal
+        openBackup={openBackup}
         isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
+        onClose={() => { setIsSettingsOpen(false); setOpenBackup(false); }}
         categoryConfigs={categoryConfigs}
         onSaveCategoryConfigs={setCategoryConfigs}
         initialBalance={initialBalance}
@@ -736,127 +769,17 @@ const AppContent: React.FC = () => {
         recovery={<LedgerRecovery key={activeAccount.id} transactions={transactions} openingBalance={initialBalance}
           saveState={saveState} />}
 
-        onResetWorkspace={() => { setIsSettingsOpen(false); setIsResetModalOpen(true); }}
+        onResetWorkspace={() => { setOpenBackup(false); setIsSettingsOpen(false); setIsResetModalOpen(true); }}
       />
 
-      {/* Reset Confirmation Modal with Automated Safety Archival */}
-      <ResetConfirmModal
-        isOpen={isResetModalOpen}
+      {isResetModalOpen && <ResetConfirmModal
+        saved={saveState === 'saved'}
         onClose={() => setIsResetModalOpen(false)}
-        onConfirmReset={handleArchiveAndReset}
+        onExport={exportBeforeReset}
+        onConfirmReset={resetLedger}
         transactionsCount={transactions.length}
         totalBalance={summary.totalBalance}
-      />
-
-      {/* Post-Reset Saved Location File Directory Alert */}
-      {postResetNotice && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(15, 23, 42, 0.7)',
-            backdropFilter: 'blur(5px)',
-            zIndex: 220,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '1.25rem'
-          }}
-          onClick={() => setPostResetNotice(null)}
-        >
-          <div
-            style={{
-              backgroundColor: 'var(--bg-card)',
-              borderRadius: 'var(--radius-xl)',
-              maxWidth: '500px',
-              width: '100%',
-              padding: '1.75rem',
-              boxShadow: 'var(--shadow-xl)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '1.25rem',
-              border: '1px solid var(--border-card)'
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <div
-                style={{
-                  width: '42px',
-                  height: '42px',
-                  borderRadius: '12px',
-                  backgroundColor: 'rgba(16, 185, 129, 0.15)',
-                  color: 'var(--color-primary)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0
-                }}
-              >
-                <span className="material-symbols-outlined" style={{ fontSize: '24px' }}>folder_zip</span>
-              </div>
-              <div>
-                <h3 style={{ fontSize: '1.125rem', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                  Dashboard Reset Completed
-                </h3>
-                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                  Active session initialized with fresh balance
-                </span>
-              </div>
-            </div>
-
-            {postResetNotice.format !== 'none' && postResetNotice.fileName ? (
-              <div
-                style={{
-                  padding: '1rem',
-                  borderRadius: '10px',
-                  backgroundColor: 'var(--bg-canvas-subtle)',
-                  border: '1px solid var(--border-subtle)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '8px'
-                }}
-              >
-                <span style={{ fontSize: '12px', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <span className="material-symbols-outlined" style={{ fontSize: '18px', color: '#10b981' }}>download_done</span>
-                  Backup Export Downloaded:
-                </span>
-                <code
-                  style={{
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    color: 'var(--text-main)',
-                    backgroundColor: 'var(--bg-card)',
-                    padding: '6px 10px',
-                    borderRadius: '6px',
-                    border: '1px solid var(--border-subtle)',
-                    wordBreak: 'break-all',
-                    fontFamily: 'monospace'
-                  }}
-                >
-                  {postResetNotice.fileName}
-                </code>
-                <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', lineHeight: 1.45 }}>
-                  📂 <strong>Saved Directory Location:</strong> Check your browser's default <strong>Downloads folder</strong> (e.g. <code>Downloads/</code>). You can copy or move this file anywhere for safekeeping.
-                </span>
-              </div>
-            ) : (
-              <div style={{ padding: '0.875rem 1rem', borderRadius: '10px', backgroundColor: 'var(--bg-canvas-subtle)', fontSize: '12.5px', color: 'var(--text-muted)' }}>
-                Your financial dashboard has been reset directly to 0.00 balance without creating a file export.
-              </div>
-            )}
-
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={() => setPostResetNotice(null)}
-              style={{ width: '100%', justifyContent: 'center' }}
-            >
-              Got it, continue to Fresh Dashboard
-            </button>
-          </div>
-        </div>
-      )}
+      />}
 
       {/* On-Demand Statement & File Import Modal */}
       {isImportModalOpen && (
@@ -900,6 +823,15 @@ const AppContent: React.FC = () => {
         </div>
       )}
 
+      {undoEntry?.after === transactions && !toast && <div className="entry-notice" role="status" key={undoEntry.tx.id + undoEntry.verb}>
+        <span className={'entry-symbol ' + undoEntry.tx.type} aria-hidden="true">
+          {undoEntry.tx.type === 'expense' ? '↗' : undoEntry.tx.type === 'income' ? '↙' : '='}
+        </span>
+        <div><strong>{undoEntry.verb} {undoEntry.tx.type} · {formatCurrency(undoEntry.tx.amount)}</strong>
+          <small>{undoEntry.tx.title}</small></div>
+        <button onClick={() => { setTransactions(undoEntry.before); setUndoEntry(undefined); }}>Undo</button>
+        <button aria-label="Dismiss change" onClick={() => setUndoEntry(undefined)}>×</button>
+      </div>}
       {/* Subtle Visual Feedback Toast Notification */}
       {toast && (
         <div
@@ -950,7 +882,7 @@ const AppContent: React.FC = () => {
             style={{
               fontSize: '13px',
               fontWeight: 800,
-              color: toast.type === 'income' ? '#10b981' : '#ef4444',
+              color: toast.type === 'income' ? 'var(--accent)' : 'var(--apricot)',
               marginLeft: '8px'
             }}
           >

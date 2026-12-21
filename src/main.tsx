@@ -4,6 +4,7 @@ import App from './App';
 import './index.css';
 import './workspace.css';
 import './styles/horizon.css';
+import './styles/guide.css';
 
 class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean; error: any }> {
   constructor(props: { children: React.ReactNode }) {
@@ -64,7 +65,7 @@ if ('serviceWorker' in navigator) {
   } else {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('/sw.js')
+        .register('/sw.js', { updateViaCache: 'none' })
         .then((reg) => {
           console.log('[BudgetLens] Service worker registered:', reg.scope);
           // Listen for updates and prompt user to refresh

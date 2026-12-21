@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { reviewBatch } from './src/utils/importReview.ts';
+import { reviewBatch, isStatementTable } from './src/utils/importReview.ts';
 
 const base = {id:'one', date:'2025-07-01', title:'Coffee', type:'expense', amount:5, category:'General'};
 const categories = {General:{type:'expense'}, Dining:{type:'expense'}, Travel:{type:'expense'}};
@@ -22,4 +22,18 @@ test('only unambiguous expense history suggests a category',()=>{
 });
 test('balance mismatches are included in review',()=>{
   assert.ok(reviewBatch([{...base,category:'Dining',balanceMismatch:true}],[],categories).flagged.has('one'));
+});
+
+test('draft corrections suggest a category only for matching merchants', () => {
+  const corrected = {...base, category:'Travel'};
+  const rows = [corrected, {...base, id:'two'}, {...base, id:'three', title:'Other'}];
+  const review = reviewBatch(rows, [], categories, new Set(['one']));
+  assert.deepEqual([...review.suggestions], [['two', 'Travel']]);
+  assert.equal(rows[1].category, 'General');
+});
+
+test('recognizes pasted spreadsheet headers and preserves freeform notes', () => {
+  assert.ok(isStatementTable('Date\tDescription\tDebit\tCredit\n2026-04-02\tTrain\t5\t'));
+  assert.ok(isStatementTable('Transaction Date,Description,Amount'));
+  assert.equal(isStatementTable('June 12 2025 - 300, transport'), false);
 });

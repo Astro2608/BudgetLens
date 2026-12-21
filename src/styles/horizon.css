@@ -6,7 +6,7 @@
   --bg-input:#f6faf3;
   --text-main:#214a50;
   --text-muted:#4a6867;
-  --text-subtle:#57706e;
+  --text-subtle:#486362;
   --border-card:#d1e3d9;
   --border-subtle:#c5dcd3;
   --accent:#23666e;
@@ -191,7 +191,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 }
 
 [data-theme=light] {
-  --action-fill:linear-gradient(110deg,var(--action),#398f8e);
+  --action-fill:linear-gradient(110deg,var(--action),#287779);
   --color-primary-glow:#3b9c9326;
 }
 [data-theme=light] .app-layout {
