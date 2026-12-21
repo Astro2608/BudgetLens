@@ -1,6 +1,7 @@
 import { WeeklyReview } from './components/WeeklyReview';
 import { RunwayPlan } from './components/RunwayPlan';
 import { Highlights } from './components/Highlights';
+import { SpendingInsights } from './components/SpendingInsights';
 /**
  * @summary Root BudgetLens cockpit orchestrating dashboard state, financial summaries, and data syncing.
  * Manages reactive ledger state, dynamic categories, offline vault persistence, and sub-views.
@@ -582,6 +583,8 @@ const AppContent: React.FC = () => {
                 />
               </div>
 
+              {summary.lastRecordedDate && <SpendingInsights key={activeAccount.id} rows={transactions}
+                asOf={summary.lastRecordedDate} categories={categoryConfigs} edit={setEditingTransaction}/>}
               <Highlights navigate={navigate} rows={transactions} categories={categoryConfigs} edit={setEditingTransaction}
                 add={() => setIsAddModalOpen(true)} upload={() => setIsImportModalOpen(true)}/>
             </>}

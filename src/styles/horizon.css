@@ -1,20 +1,20 @@
 /* Theme surfaces follow the runway landscape. Transaction category colors are independent. */
 :root {
-  --bg-canvas:#f3f8fc;
-  --bg-card:#fff;
-  --bg-canvas-subtle:#e7f1f8;
-  --bg-input:#f5faff;
-  --text-main:#173b56;
-  --text-muted:#465f74;
-  --text-subtle:#516a7c;
-  --border-card:#d7e6ef;
-  --border-subtle:#ccdfe9;
-  --accent:#24628d;
+  --bg-canvas:#eaf3ee;
+  --bg-card:#f8faf3;
+  --bg-canvas-subtle:#e3eee6;
+  --bg-input:#f6faf3;
+  --text-main:#214a50;
+  --text-muted:#4a6867;
+  --text-subtle:#57706e;
+  --border-card:#d1e3d9;
+  --border-subtle:#c5dcd3;
+  --accent:#23666e;
   --ink:#fff;
-  --action:#28658f;
-  --lavender:#e2f1fb;
-  --sunset:#fff1ce;
-  --apricot:#8c4d2e;
+  --action:#23737c;
+  --lavender:#d7eee7;
+  --sunset:#ffedd0;
+  --apricot:#87552d;
   --shadow-sm:0 3px 12px #24496906,0 1px 2px #24496904;
   --shadow-lg:0 14px 40px #24496919;
   --shadow-xl:0 18px 70px #24496926;
@@ -191,40 +191,80 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 }
 
 [data-theme=light] {
-  --action-fill:linear-gradient(110deg,var(--action),#30799d);
-  --color-primary-glow:#468ebd26;
+  --action-fill:linear-gradient(110deg,var(--action),#398f8e);
+  --color-primary-glow:#3b9c9326;
 }
 [data-theme=light] .app-layout {
-  background:radial-gradient(ellipse at 96% 0%,#fff0c7a6,transparent 43%),
-    radial-gradient(ellipse at 48% 0%,#d7eefbc9,transparent 65%),var(--bg-canvas);
+  background:radial-gradient(ellipse at 96% 0%,#f9dfa8b8,transparent 43%),
+    radial-gradient(ellipse at 48% 0%,#b9e0d8d9,transparent 65%),var(--bg-canvas);
 }
-[data-theme=light] .sidebar .brand-logo-icon {box-shadow:0 5px 14px #24628d30}
+[data-theme=light] .sidebar .brand-logo-icon {box-shadow:0 5px 14px #23666e30}
 [data-theme=light] .overview .outlook,
-[data-theme=light] .plan-grid .outlook {color:#173b56;background:#d4ebf8}
+[data-theme=light] .plan-grid .outlook {color:#214a50;background:#b9ded7}
 [data-theme=light] .outlook::before {
-  background:linear-gradient(90deg,#edf8ff 0%,#edf8fff7 28%,#eaf6fbcf 51%,transparent 78%);
+  background:linear-gradient(90deg,#dff1e6 0%,#e0f1e9ee 26%,#e0f1e6a8 47%,transparent 78%);
 }
 [data-theme=light] .outlook p {text-shadow:none}
 [data-theme=light] .outlook .plan-link,
 [data-theme=light] .outlook .sample {
-  background:#f7fcfff5;color:#19517c;border:1px solid #b8d5e8;
+  background:#f8faf0ed;color:#235d61;border:1px solid #bad8cd;
 }
 [data-theme=light] .outlook .scenarios {
-  background:#f7fcffe8;border:1px solid #b8d5e8;
+  background:#f7faf0e8;border:1px solid #bad8cd;
 }
 [data-theme=light] .outlook .scenarios button,
-[data-theme=light] .outlook .exit-demo {color:#19517c}
+[data-theme=light] .outlook .exit-demo {color:#235d61}
 [data-theme=light] .outlook .scenarios button[aria-pressed=true],
-[data-theme=light] .outlook button:hover {background-color:#dceefa}
-[data-theme=light] .outlook button:focus-visible {outline-color:#24628d !important}
-[data-theme=light] .purchase-view .time-comparison {background:#f8fcfff2;border-color:#bad7e9}
+[data-theme=light] .outlook button:hover {background-color:#cde6dc}
+[data-theme=light] .outlook button:focus-visible {outline-color:#23666e !important}
+[data-theme=light] .purchase-view .time-comparison {background:#f8faf0f0;border-color:#bddbcf}
 [data-theme=light] .time-comparison span {color:#744e1d}
 [data-theme=light] .time-track {background:#f0cf88}
-[data-theme=light] .time-track div {background:#6da9cc}
-[data-theme=light] .time-track i {background:#173b56;box-shadow:none}
-[data-theme=light] .welcome-sky button {color:#173b56;background:#f7fcffed}
+[data-theme=light] .time-track div {background:#73b9b3}
+[data-theme=light] .time-track i {background:#214a50;box-shadow:none}
+[data-theme=light] .welcome-sky button {color:#214a50;background:#f8faf0ed}
 @media(max-width:570px) {
   [data-theme=light] .outlook::before {
-    background:linear-gradient(90deg,#eff9fff7,#edf8ffdf 54%,#edf8ff44);
+    background:linear-gradient(90deg,#e4f3e9f7,#e4f3e9df 54%,#e4f3e944);
   }
+}
+
+.insight-panel {
+  background:linear-gradient(130deg,color-mix(in srgb,var(--lavender) 28%,var(--bg-card)),var(--bg-card) 65%);
+  padding:clamp(20px,2.2vw,30px);border:1px solid var(--border-card);
+  border-radius:23px;box-shadow:var(--shadow-sm);min-width:0;
+}
+.insight-header {display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:20px}
+.insight-header h2 {display:flex;align-items:center;gap:9px;font-size:17px;letter-spacing:-.4px}
+.insight-header h2 svg {color:var(--accent)}
+.insight-panel p,.insight-period small {font-size:13px;color:var(--text-muted);line-height:1.6}
+.insight-header p {margin-top:4px}
+.insight-period {margin-bottom:18px}
+.insight-period small {margin-left:auto}
+.insight-trend {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.insight-metric {padding:20px;background:var(--bg-canvas-subtle);border-radius:17px;min-width:0}
+.insight-metric>span {font-size:13px;color:var(--text-muted)}
+.insight-metric>strong {display:block;font-size:clamp(24px,2.4vw,38px);letter-spacing:-.045em;overflow-wrap:anywhere;margin:6px 0}
+.insight-bar {margin-top:17px;font-size:12px}
+.insight-bar span {display:flex;justify-content:space-between;gap:8px;margin-bottom:7px}
+.insight-bar i {display:block;height:8px;border-radius:8px;background:var(--accent)}
+.insight-bar.previous i {background:var(--text-subtle);opacity:.65}
+.insight-details h3 {font-size:14px;margin-bottom:8px}
+.insight-category,.insight-entry {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border-subtle);font-size:13px}
+.insight-category span {display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+.insight-category span i {width:9px;height:9px;border-radius:50%;flex:none}
+.insight-category small {grid-column:2;color:var(--text-muted);text-align:right}
+.insight-entry {grid-template-columns:minmax(0,1fr) auto auto;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--border-subtle);color:var(--text-main);cursor:pointer}
+.insight-entry small {display:block;color:var(--text-muted);font-size:12px;margin-top:5px}
+.insight-entry svg {color:var(--accent)}
+.insight-entry:hover {color:var(--accent);background:var(--bg-canvas-subtle)}
+.insight-empty {padding:15px;background:var(--bg-canvas-subtle);border-radius:12px;margin-top:12px}
+@media(prefers-reduced-motion:no-preference) {
+  .insight-bar i {transition:width 340ms var(--ease)}
+  .insight-trend,.insight-body>.insight-details {animation:settle 240ms var(--ease)}
+}
+@media(max-width:900px) {.insight-trend {grid-template-columns:1fr}.insight-period small {flex-basis:100%;margin:0}}
+[data-theme=light] .workspace-content {background:transparent}
+[data-theme=light] .overview .cash-summary,[data-theme=light] .highlights section,[data-theme=light] .plan-settings,[data-theme=light] .quick-entry {
+  background:linear-gradient(135deg,#edf6ed,var(--bg-card) 70%);
 }

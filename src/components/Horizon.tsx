@@ -6,7 +6,7 @@ const sunset = {
 };
 
 const sunrise = {
-  skyTop: '#8ac8eb', skyMid: '#c1e4f7', skyLow: '#edf4e7', skyEdge: '#ffdf91', glow: '#fff1a5', glowEdge: '#ffe4a0', sun: '#fff9d3', clouds: '#fff9e9', ridgeFar: '#a5bbc9', ridgeHigh: '#84a9c3', ridgeNear: '#638eab', hill: '#527d98', trees: '#37657d', mist: '#eaf6fd', mistMid: '#dcf1fd', mistEdge: '#dcf1fd', trail: '#326587', planeFold: '#a3cade'
+  skyTop: '#65b9c6', skyMid: '#97d2cb', skyLow: '#d9e8bd', skyEdge: '#ffd99c', glow: '#fff3bc', glowEdge: '#ffe0a0', sun: '#fff3c3', clouds: '#fff7df', ridgeFar: '#efc491', ridgeHigh: '#e2ab71', ridgeNear: '#ce965e', hill: '#bd814d', trees: '#906b45', mist: '#e0f2e8', mistMid: '#d7eee8', mistEdge: '#d7eee8', trail: '#215f6d', planeFold: '#9fcfca'
 };
 // A decorative landscape. The flight path reacts to the selected scenario.
 export function Horizon({ pace }: { pace: number }) {
@@ -39,6 +39,7 @@ export function Horizon({ pace }: { pace: number }) {
     <path fill={colors.clouds} opacity=".52" d="M410 156q33-3 49-6l40 1 42 5ZM570 126l70-7 28 3 50 4ZM480 176l115-3 33 3Z"/>
     <path fill={colors.ridgeFar} d="M0 235L357 171 393 183 414 176 486 211 512 204 562 218 635 170 672 182 720 150V330H0Z"/>
     <path fill={colors.ridgeHigh} d="M0 187L280 139 349 196 398 175 439 212 461 208 541 243 594 211 611 213 674 170 720 198V330H0Z"/>
+    {!isDark && <path fill="#fff0d5" opacity=".83" d="M357 171l36 12 21-7 23 11-23-4-12 9-9-4-13 5-23-22ZM635 170l37 12 48-32-29 32-19 8-14-8-23 8Z"/>}
     <path fill={colors.ridgeNear} d="M0 235L277 172 350 206 379 205 496 256 556 249 598 227 640 223 720 181V330H0Z"/>
     <path fill={colors.hill} d="M0 243Q281 175 426 254T720 230V330H0Z"/>
     <path fill={colors.trees} d="M0 300Q285 223 434 297T720 233V330H0Z"/>
