@@ -16,27 +16,8 @@ interface SubAccountViewProps {
 
 type TimeRange = '1M' | '3M' | '6M' | '1Y' | 'ALL';
 
-/** Returns transactions that match a sub-account's linkRule */
-function filterForVault(txs: Transaction[], vault: SubAccountVault): Transaction[] {
-  const { linkedCategory, linkedTags = [], matchType } = vault.linkRule;
-  const hasCategory = !!linkedCategory;
-  const hasTags = linkedTags.length > 0;
-
-  if (!hasCategory && !hasTags) return [];
-
-  return txs.filter((t) => {
-    const catMatch = hasCategory && t.category === linkedCategory;
-    const txTags = t.tags || [];
-    const tagMatch = hasTags &&
-      (matchType === 'all'
-        ? linkedTags.every(tag => txTags.includes(tag))
-        : linkedTags.some(tag => txTags.includes(tag)));
-
-    if (!hasCategory) return tagMatch;
-    if (!hasTags) return catMatch;
-    return matchType === 'any' ? (catMatch || tagMatch) : (catMatch && tagMatch);
-  });
-}
+import { vaultCredit, vaultSummary } from '../utils/savingsGoal';
+import { GoalPlan } from './GoalPlan';
 
 function filterByTimeRange(txs: Transaction[], range: TimeRange): Transaction[] {
   const now = new Date();
@@ -171,13 +152,9 @@ export const SubAccountView: React.FC<SubAccountViewProps> = ({
   const [timeRange, setTimeRange] = useState<TimeRange>('3M');
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const allVaultTxs = useMemo(() => filterForVault(transactions, subAccount), [transactions, subAccount]);
+  const { rows: allVaultTxs, totalInflow, totalOutflow, currentBalance } = useMemo(
+    () => vaultSummary(subAccount, transactions), [transactions, subAccount]);
   const filteredTxs = useMemo(() => filterByTimeRange(allVaultTxs, timeRange), [allVaultTxs, timeRange]);
-
-  // KPI metrics (using ALL transactions for the balance, filtered for period analysis)
-  const totalInflow = useMemo(() => allVaultTxs.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0), [allVaultTxs]);
-  const totalOutflow = useMemo(() => allVaultTxs.filter(t => t.type !== 'income').reduce((s, t) => s + Math.abs(t.amount), 0), [allVaultTxs]);
-  const currentBalance = (subAccount.initialBalance || 0) + totalInflow - totalOutflow;
 
   // Donut slices — breakdown by category of filtered transactions
   const pieSlices = useMemo((): PieSlice[] => {
@@ -207,23 +184,11 @@ export const SubAccountView: React.FC<SubAccountViewProps> = ({
         const label = new Date(Number(y), Number(m) - 1).toLocaleString('default', { month: 'short', year: '2-digit' });
         map[key] = { label, inflow: 0, outflow: 0 };
       }
-      if (t.type === 'income') map[key].inflow += t.amount;
+      if (vaultCredit(t)) map[key].inflow += Math.abs(t.amount);
       else map[key].outflow += Math.abs(t.amount);
     });
     return Object.entries(map).sort(([a], [b]) => a.localeCompare(b)).map(([, v]) => v).slice(-12);
   }, [allVaultTxs]);
-
-  // Goal progress
-  const goalPct = subAccount.targetAmount && subAccount.targetAmount > 0
-    ? Math.min(100, (currentBalance / subAccount.targetAmount) * 100)
-    : null;
-
-  // Days to target date
-  const daysToTarget = useMemo(() => {
-    if (!subAccount.targetDate) return null;
-    const diff = new Date(subAccount.targetDate).getTime() - Date.now();
-    return Math.ceil(diff / (1000 * 60 * 60 * 24));
-  }, [subAccount.targetDate]);
 
   const ranges: TimeRange[] = ['1M', '3M', '6M', '1Y', 'ALL'];
   const accentColor = subAccount.color;
@@ -269,7 +234,7 @@ export const SubAccountView: React.FC<SubAccountViewProps> = ({
       {/* Hero Card */}
       <div className="BudgetLens-card" style={{ gap: '1.25rem', borderLeft: `4px solid ${accentColor}` }}>
         {/* Title row */}
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '1rem' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.875rem' }}>
             <div style={{ width: '48px', height: '48px', borderRadius: '13px', backgroundColor: `${accentColor}20`, color: accentColor, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <span className="material-symbols-outlined" style={{ fontSize: '26px' }}>{subAccount.icon}</span>
@@ -304,10 +269,10 @@ export const SubAccountView: React.FC<SubAccountViewProps> = ({
         </div>
 
         {/* KPI row */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.875rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(160px, 100%), 1fr))', gap: '0.875rem' }}>
           {[
-            { label: 'Total In', value: formatCurrency(totalInflow), color: '#10b981', icon: 'south' },
-            { label: 'Total Out', value: formatCurrency(totalOutflow), color: '#f87171', icon: 'north' },
+            { label: 'Money in', value: formatCurrency(totalInflow), color: '#10b981', icon: 'south' },
+            { label: 'Money out', value: formatCurrency(totalOutflow), color: '#f87171', icon: 'north' },
             { label: 'Transactions', value: String(allVaultTxs.length), color: accentColor, icon: 'receipt_long' },
           ].map(({ label, value, color, icon }) => (
             <div key={label} style={{ padding: '0.75rem 1rem', background: 'var(--bg-canvas-subtle)', borderRadius: '10px', border: '1px solid var(--border-subtle)' }}>
@@ -320,32 +285,9 @@ export const SubAccountView: React.FC<SubAccountViewProps> = ({
           ))}
         </div>
 
-        {/* Goal Progress */}
-        {goalPct !== null && (
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                <span className="material-symbols-outlined" style={{ fontSize: '15px', color: accentColor }}>flag</span>
-                <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-muted)' }}>
-                  Goal: {formatCurrency(subAccount.targetAmount!)}
-                  {daysToTarget !== null && daysToTarget > 0 && (
-                    <span style={{ marginLeft: '0.5rem', color: 'var(--text-subtle)' }}>· {daysToTarget}d remaining</span>
-                  )}
-                  {daysToTarget !== null && daysToTarget <= 0 && (
-                    <span style={{ marginLeft: '0.5rem', color: '#f59e0b' }}>· Target date passed</span>
-                  )}
-                </span>
-              </div>
-              <span style={{ fontSize: '13px', fontWeight: 800, color: accentColor }}>{goalPct.toFixed(1)}%</span>
-            </div>
-            <div style={{ height: '8px', borderRadius: '99px', backgroundColor: 'var(--bg-canvas-subtle)', overflow: 'hidden' }}>
-              <div style={{ height: '100%', width: `${goalPct}%`, borderRadius: '99px', background: `linear-gradient(90deg, ${accentColor}cc, ${accentColor})`, transition: 'width 0.6s cubic-bezier(0.34,1.56,0.64,1)' }} />
-            </div>
-            <div style={{ fontSize: '11px', color: 'var(--text-subtle)', marginTop: '0.35rem', textAlign: 'right' }}>
-              {formatCurrency(Math.max(0, (subAccount.targetAmount || 0) - currentBalance))} remaining
-            </div>
-          </div>
-        )}
+        {subAccount.targetAmount && subAccount.targetAmount > 0 ?
+          <GoalPlan key={subAccount.id} balance={currentBalance} target={subAccount.targetAmount} deadline={subAccount.targetDate}/> :
+          <div className="choice-row"><button onClick={onEdit}>Set a savings goal</button></div>}
       </div>
 
       {/* Timeframe selector */}
@@ -443,7 +385,7 @@ export const SubAccountView: React.FC<SubAccountViewProps> = ({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0' }}>
             {filteredTxs.slice(0, 20).map((t, idx) => {
               const cfg = getCategoryConfig(t.category, categoryConfigs);
-              const isIncome = t.type === 'income';
+              const isIncome = vaultCredit(t);
               return (
                 <div key={t.id}
                   style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.625rem 0.25rem', borderBottom: idx < Math.min(filteredTxs.length - 1, 19) ? '1px solid var(--border-subtle)' : 'none' }}>

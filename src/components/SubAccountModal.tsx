@@ -1,3 +1,4 @@
+import { GoalPlan } from './GoalPlan';
 import React, { useState, useEffect } from 'react';
 import {
   SubAccountVault,
@@ -66,7 +67,7 @@ export const SubAccountModal: React.FC<SubAccountModalProps> = ({
   const validate = (): boolean => {
     const errs: Record<string, string> = {};
     if (!name.trim()) errs.name = 'Vault name is required.';
-    if (targetAmount && isNaN(Number(targetAmount))) errs.targetAmount = 'Must be a valid number.';
+    if (targetAmount && (!Number.isFinite(Number(targetAmount)) || Number(targetAmount) <= 0)) errs.targetAmount = 'Enter a positive goal amount.';
     if (initialBalance && isNaN(Number(initialBalance))) errs.initialBalance = 'Must be a valid number.';
     setErrors(errs);
     return Object.keys(errs).length === 0;
@@ -217,6 +218,11 @@ export const SubAccountModal: React.FC<SubAccountModalProps> = ({
             {errors.initialBalance && <span style={{ fontSize: '11px', color: '#ef4444' }}>{errors.initialBalance}</span>}
           </div>
 
+          {mode === 'create' && Number(targetAmount) > 0 && <>
+            <small>Preview using your starting balance before linked entries.</small>
+            <GoalPlan balance={Number(initialBalance)} target={Number(targetAmount)} deadline={targetDate}/>
+          </>}
+
           {/* Divider */}
           <div style={{ paddingTop: '0.5rem', borderTop: '1px solid var(--border-subtle)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem' }}>
@@ -225,7 +231,7 @@ export const SubAccountModal: React.FC<SubAccountModalProps> = ({
               <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--color-primary)', background: 'var(--color-primary-light)', border: '1px solid var(--color-primary-border)', borderRadius: '99px', padding: '1px 7px' }}>Optional</span>
             </div>
             <p style={{ fontSize: '11.5px', color: 'var(--text-muted)', lineHeight: 1.5, margin: 0 }}>
-              Transactions matching these rules will automatically appear inside this vault.
+              Linked income and savings add to this vault. Linked expenses reduce it. Your ledger balance stays the same.
             </p>
           </div>
 

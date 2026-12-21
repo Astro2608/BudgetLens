@@ -268,3 +268,27 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 [data-theme=light] .overview .cash-summary,[data-theme=light] .highlights section,[data-theme=light] .plan-settings,[data-theme=light] .quick-entry {
   background:linear-gradient(135deg,#edf6ed,var(--bg-card) 70%);
 }
+
+[data-theme=dark] .app-layout {
+  background:radial-gradient(ellipse at 90% 0%,#bd68822e,transparent 48%),
+    radial-gradient(ellipse at 38% 0%,#7663cb38,transparent 62%),var(--bg-canvas);
+}
+.goal-plan {
+  padding:18px;border-radius:17px;border:1px solid var(--border-card);
+  background:linear-gradient(115deg,var(--lavender),var(--bg-card) 70%);display:grid;gap:12px;
+  font-size:13px;overflow-wrap:anywhere
+}
+.goal-plan header,.goal-forecast,.goal-plan h2 {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.goal-plan header,.goal-forecast {justify-content:space-between}
+.goal-plan h2 {font-size:15px}
+.goal-plan p,.goal-forecast span {font-size:12px;line-height:1.6;color:var(--text-muted)}
+.goal-forecast strong {font-size:22px;letter-spacing:-.6px}
+.goal-forecast small {font-size:13px;font-weight:500}
+.goal-track {height:10px;background:var(--border-subtle);border-radius:8px;position:relative}
+.goal-track div {height:100%;background:var(--action-fill);border-radius:inherit}
+.goal-track i {position:absolute;top:0;height:100%;width:2px;background:var(--bg-card)}
+.goal-plan input[type=range] {accent-color:var(--accent);width:100%;cursor:pointer}
+@media(prefers-reduced-motion:no-preference) {
+  .goal-track div {transition:width 350ms var(--ease)}
+  .totals strong {animation:settle 240ms var(--ease)}
+}

@@ -24,23 +24,7 @@ interface SidebarProps {
   onNewSubAccount: () => void;
 }
 
-function getVaultBalance(vault: SubAccountVault, transactions: Transaction[]): number {
-  const { linkedCategory, linkedTags = [], matchType } = vault.linkRule;
-  const hasCategory = !!linkedCategory;
-  const hasTags = linkedTags.length > 0;
-  if (!hasCategory && !hasTags) return vault.initialBalance || 0;
-  const matched = transactions.filter((t) => {
-    const catMatch = hasCategory && t.category === linkedCategory;
-    const txTags = t.tags || [];
-    const tagMatch = hasTags && (matchType === 'all' ? linkedTags.every(tag => txTags.includes(tag)) : linkedTags.some(tag => txTags.includes(tag)));
-    if (!hasCategory) return tagMatch;
-    if (!hasTags) return catMatch;
-    return matchType === 'any' ? (catMatch || tagMatch) : (catMatch && tagMatch);
-  });
-  const inflow = matched.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
-  const outflow = matched.filter(t => t.type !== 'income').reduce((s, t) => s + Math.abs(t.amount), 0);
-  return (vault.initialBalance || 0) + inflow - outflow;
-}
+import { vaultSummary, savingsGoal } from '../utils/savingsGoal';
 
 export const Sidebar: React.FC<SidebarProps> = ({
   inactive, section, navigate, closeMenu,
@@ -136,9 +120,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
             ) : (
               mySubAccounts.map((sv) => {
-                const balance = getVaultBalance(sv, transactions);
+                const { currentBalance: balance } = vaultSummary(sv, transactions);
                 const isActive = activePage === 'subaccount' && activeSubAccountId === sv.id;
-                const goalPct = sv.targetAmount && sv.targetAmount > 0 ? Math.min(100, (balance / sv.targetAmount) * 100) : null;
+                const goalPct = sv.targetAmount && sv.targetAmount > 0 ? savingsGoal(balance, sv.targetAmount, undefined, activeAccount.currency === 'JPY' ? 1 : 100).percent : null;
                 return (
                   <button key={sv.id} type="button" onClick={() => onSelectSubAccount(sv.id)}
                     style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', padding: '0.6rem 0.75rem', background: isActive ? `${sv.color}14` : 'transparent', border: `1.5px solid ${isActive ? `${sv.color}40` : 'transparent'}`, borderRadius: '10px', cursor: 'pointer', textAlign: 'left', width: '100%', fontFamily: 'inherit', transition: 'all 0.15s' }}

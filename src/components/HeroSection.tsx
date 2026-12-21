@@ -43,10 +43,10 @@ export function HeroSection({ choice, select, summary, saveState, onScrollToImpo
       <div className="cash-summary">
         <h2><Wallet size={19}/> Ledger balance <small>{currencyCode}</small></h2>
         <strong className="balance-number">{money(totalBalance)}</strong>
-        <p title="Opening balance plus income less expenses">Includes savings · All recorded activity</p>
+        <p title="Opening balance plus income less expenses">Opening balance + money in − money out · Includes savings</p>
         <div className="totals">
-          <div><span><ArrowDownLeft/> Income</span><strong>{money(totalIncome)}</strong></div>
-          <div><span><ArrowUpRight/> Expenses</span><strong>{money(totalExpenses)}</strong></div>
+          <div><span><ArrowDownLeft/> Money in</span><strong key={totalIncome}>{money(totalIncome)}</strong></div>
+          <div><span><ArrowUpRight/> Money out</span><strong key={totalExpenses}>{money(totalExpenses)}</strong></div>
         </div>
         <small role="status" data-save={saveState}>{saveState === 'saved' ? 'Saved on this device' : saveState === 'failed' ? 'Unsaved changes' : 'Saving…'}</small>
       </div>

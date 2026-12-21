@@ -228,8 +228,8 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
         ...(input.description !== undefined ? { description: input.description.trim() } : {}),
         ...(input.icon !== undefined ? { icon: input.icon } : {}),
         ...(input.color !== undefined ? { color: input.color } : {}),
-        ...(input.targetAmount !== undefined ? { targetAmount: input.targetAmount } : {}),
-        ...(input.targetDate !== undefined ? { targetDate: input.targetDate } : {}),
+        ...('targetAmount' in input ? { targetAmount: input.targetAmount } : {}),
+        ...('targetDate' in input ? { targetDate: input.targetDate } : {}),
         ...(input.initialBalance !== undefined ? { initialBalance: input.initialBalance } : {}),
         ...(input.linkRule !== undefined ? {
           linkRule: {
