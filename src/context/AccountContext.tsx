@@ -1,3 +1,4 @@
+import type { Transaction } from '../types/finance';
 import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo } from 'react';
 import {
   AccountVault,
@@ -26,7 +27,7 @@ interface AccountContextType {
   activeAccount: AccountVault;
   isAccountDataLoaded: boolean;
   switchAccount: (id: string) => void;
-  createAccount: (input: CreateAccountInput) => Promise<AccountVault>;
+  createAccount: (input: CreateAccountInput, ledger?: Transaction[]) => Promise<AccountVault>;
   updateAccount: (id: string, input: UpdateAccountInput) => Promise<void>;
   deleteAccount: (id: string) => Promise<boolean>;
   // Sub-account vault management
@@ -116,8 +117,8 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
     saveAppData(STORAGE_KEY_ACTIVE_VAULT, id).catch(() => {});
   };
 
-  const createAccount = async (input: CreateAccountInput): Promise<AccountVault> => {
-    const newId = `vault-${Date.now()}`;
+  const createAccount = async (input: CreateAccountInput, ledger?: Transaction[]): Promise<AccountVault> => {
+    const newId = 'vault-' + crypto.randomUUID();
     const newVault: AccountVault = {
       id: newId,
       name: input.name.trim() || 'New Account',
@@ -133,12 +134,15 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
     await saveBatch({
       [STORAGE_KEY_VAULTS]: updated,
       [STORAGE_KEY_ACTIVE_VAULT]: newId,
+      [getScopedKey('txs', newId)]: ledger ?? [],
       [getScopedKey('bal', newId)]: Number(input.initialBalance) || 0,
     });
     setAccounts(updated);
     setActiveAccountId(newId);
-    localStorage.setItem(STORAGE_KEY_VAULTS, JSON.stringify(updated));
-    localStorage.setItem(STORAGE_KEY_ACTIVE_VAULT, newId);
+    try {
+      localStorage.setItem(STORAGE_KEY_VAULTS, JSON.stringify(updated));
+      localStorage.setItem(STORAGE_KEY_ACTIVE_VAULT, newId);
+    } catch { /* IndexedDB is authoritative if the startup cache is full. */ }
     return newVault;
   };
 

@@ -292,3 +292,14 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
   .goal-track div {transition:width 350ms var(--ease)}
   .totals strong {animation:settle 240ms var(--ease)}
 }
+
+.backup-tab,.backup-file {font:600 13px var(--font-family);background:var(--bg-canvas-subtle);color:var(--text-main);border:1px solid var(--border-card);border-radius:10px;padding:9px 12px;cursor:pointer}
+.backup-tab[aria-pressed=true] {background:var(--lavender);color:var(--accent)}
+.backup-file {display:grid;gap:8px;max-width:100%}
+.backup-file input {max-width:100%;font-size:12px}
+
+button[hidden] {display:none !important}
+
+.backup-paste summary {cursor:pointer;font-size:13px;color:var(--accent)}
+.backup-paste textarea {display:block;width:100%;margin:10px 0;background:var(--bg-canvas-subtle);color:var(--text-main);border:1px solid var(--border-card);border-radius:10px;padding:10px}
+.backup-paste button {background:var(--accent);color:var(--bg-card);padding:8px 14px;border-radius:10px;cursor:pointer}

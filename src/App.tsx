@@ -1,3 +1,4 @@
+import { LedgerRecovery } from './components/LedgerRecovery';
 import { WeeklyReview } from './components/WeeklyReview';
 import { RunwayPlan } from './components/RunwayPlan';
 import { Highlights } from './components/Highlights';
@@ -732,6 +733,9 @@ const AppContent: React.FC = () => {
         onSaveCategoryConfigs={setCategoryConfigs}
         initialBalance={initialBalance}
         onSaveInitialBalance={setInitialBalance}
+        recovery={<LedgerRecovery key={activeAccount.id} transactions={transactions} openingBalance={initialBalance}
+          saveState={saveState} />}
+
         onResetWorkspace={() => { setIsSettingsOpen(false); setIsResetModalOpen(true); }}
       />
 
@@ -882,7 +886,7 @@ const AppContent: React.FC = () => {
               boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)'
             }}
           >
-            <CSVImportZone
+            <CSVImportZone key={activeAccount.id}
               onImportTransactions={(txs) => {
                 handleImportTransactions(txs);
                 setIsImportModalOpen(false);

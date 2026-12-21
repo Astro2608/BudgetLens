@@ -17,6 +17,7 @@ interface SettingsModalProps {
   initialBalance: number;
   onSaveInitialBalance: (balance: number) => void;
   onResetWorkspace: () => void;
+  recovery: React.ReactNode;
 }
 
 const AVAILABLE_ICONS = [
@@ -33,12 +34,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSaveCategoryConfigs,
   initialBalance,
   onSaveInitialBalance,
-  onResetWorkspace
+  onResetWorkspace,
+  recovery
 }) => {
   const { currencyCode, currencyInfo } = useCurrency();
   const [localConfigs, setLocalConfigs] = useState<Record<CategoryKey, CategoryConfig>>(categoryConfigs);
   const [localBalance, setLocalBalance] = useState<string>(initialBalance.toString());
-  const [activeTab, setActiveTab] = useState<'categories' | 'balance' | 'bank_templates'>('categories');
+  const [activeTab, setActiveTab] = useState<'categories' | 'balance' | 'bank_templates' | 'recovery'>('categories');
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [savedBankTemplates, setSavedBankTemplates] = useState<BankTemplate[]>([]);
 
@@ -319,7 +321,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Tab Toggle Navigation */}
-        <div style={{ padding: '0.75rem 1.5rem 0.25rem 1.5rem', display: 'flex', gap: '0.5rem', borderBottom: '1px solid var(--border-subtle)', flexShrink: 0 }}>
+        <div style={{ padding: '0.75rem 1.5rem 0.25rem 1.5rem', display: 'flex', flexWrap: 'wrap', gap: '0.5rem', borderBottom: '1px solid var(--border-subtle)', flexShrink: 0 }}>
           <button
             type="button"
             onClick={() => setActiveTab('categories')}
@@ -385,11 +387,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>view_column</span>
             <span>Bank Statement Templates ({savedBankTemplates.length})</span>
           </button>
+          <button type="button" className="backup-tab" aria-pressed={activeTab === 'recovery'}
+            onClick={() => setActiveTab('recovery')}>Backup & recovery</button>
         </div>
 
         {/* Form Body */}
         <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
           <div style={{ padding: '1.25rem 1.5rem', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            {activeTab === 'recovery' && recovery}
             {activeTab === 'categories' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.875rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
@@ -985,6 +990,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               <button
                 type="submit"
+                hidden={activeTab === 'recovery'}
                 className="btn-primary"
                 style={{
                   fontSize: '13px',
