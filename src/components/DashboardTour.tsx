@@ -49,7 +49,7 @@ export function DashboardTour({ finish }: { finish: (page?: string) => void }) {
           <p>Your own estimate needs expenses and at least 30 days of records. Try a purchase in Runway planner before spending.</p>
         </>}
         {step === 1 && <>
-          <p>In Transactions, choose a category and enter a positive amount. The category sets the direction. A title is optional.</p>
+          <p>Overview remembers a Quick Log amount for each category. Pick a tag if you like and tap Log for today. For a different date or title, use Quick entry in Transactions.</p>
           <div className="choice-row">{['Money out','Money in'].map((name,i) =>
             <button key={name} aria-pressed={income === !!i} onClick={() => setIncome(!!i)}>{name}</button>)}</div>
           <label>Practice amount ({currencyCode})<input type="number" min="0" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)}/></label>

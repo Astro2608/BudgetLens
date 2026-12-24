@@ -1,3 +1,4 @@
+import { QuickAddOutflows } from './components/QuickAddOutflows';
 import { downloadLedgerBackup } from './utils/accountBackup';
 import { LedgerRecovery } from './components/LedgerRecovery';
 import { WeeklyReview } from './components/WeeklyReview';
@@ -433,7 +434,9 @@ function AppContent({ initial, switchTo }: WorkspaceProps) {
     else exportToMarkdown(transactions, activeAccount.currency, file);
   };
 
+  const [presetVersion, resetPresets] = useState(0);
   const resetLedger = () => {
+    resetPresets(n => n + 1);
     setUndoEntry(undefined);
     setLastImport(null);
     try { localStorage.removeItem(getScopedKey('quicklog_amounts', activeAccount.id)); } catch { /* optional cache */ }
@@ -610,13 +613,14 @@ function AppContent({ initial, switchTo }: WorkspaceProps) {
                 />
               </div>
 
+              <QuickAddOutflows key={presetVersion} categoryConfigs={categoryConfigs} onQuickAdd={handleAddTransaction}/>
               {summary.lastRecordedDate && <SpendingInsights key={activeAccount.id} rows={transactions}
                 asOf={summary.lastRecordedDate} categories={categoryConfigs} edit={setEditingTransaction}/>}
               <Highlights navigate={navigate} rows={transactions} categories={categoryConfigs} edit={setEditingTransaction}
                 add={() => setIsAddModalOpen(true)} upload={() => setIsImportModalOpen(true)}/>
             </>}
             {!section && <WeeklyReview rows={transactions} summary={summary} open={() => navigate('ledger')}/>}
-            {(!section || section === 'ledger') &&
+            {section === 'ledger' &&
               <QuickEntryBar transactions={transactions} summary={summary} onAddTransaction={handleAddTransaction} categoryConfigs={categoryConfigs}/>}
             {section === 'ledger' && <div id="ledger" className="tour-ledger">
               <TransactionLedger

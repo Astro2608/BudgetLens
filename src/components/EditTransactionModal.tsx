@@ -297,12 +297,12 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
                 width: '38px',
                 height: '38px',
                 borderRadius: '10px',
-                backgroundColor: 'rgba(124, 58, 237, 0.15)',
-                color: '#a78bfa',
+                backgroundColor: 'var(--lavender)',
+                color: 'var(--accent)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                border: '1px solid rgba(124, 58, 237, 0.3)'
+                border: '1px solid var(--border-subtle)'
               }}
             >
               <span className="material-symbols-outlined" style={{ fontSize: '20px' }}>edit_note</span>
@@ -428,8 +428,8 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
           {suggestedLoan && (
             <div
               style={{
-                backgroundColor: 'rgba(124, 58, 237, 0.1)',
-                border: '1.5px solid rgba(124, 58, 237, 0.25)',
+                backgroundColor: 'var(--lavender)',
+                border: '1.5px solid var(--border-subtle)',
                 borderRadius: '10px',
                 padding: '10px 14px',
                 display: 'flex',
@@ -439,7 +439,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span className="material-symbols-outlined" style={{ color: '#a78bfa', fontSize: '18px' }}>auto_awesome</span>
+                <span className="material-symbols-outlined" style={{ color: 'var(--accent)', fontSize: '18px' }}>auto_awesome</span>
                 <span style={{ fontSize: '12px', color: 'var(--text-main)', fontWeight: 600 }}>
                   Amount matches <strong>{suggestedLoan.name}</strong> monthly payment (~{formatCurrency(suggestedLoan.fixedMonthlyPayment || currentTotalAmount)}). Tag to loan?
                 </span>
@@ -539,8 +539,8 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
               gap: '10px',
               padding: '10px 12px',
               borderRadius: '10px',
-              backgroundColor: isRecurring ? 'rgba(59, 130, 246, 0.15)' : 'var(--bg-canvas-subtle)',
-              border: isRecurring ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid var(--border-subtle)',
+              backgroundColor: isRecurring ? 'var(--lavender)' : 'var(--bg-canvas-subtle)',
+              border: isRecurring ? '1px solid var(--accent)' : '1px solid var(--border-subtle)',
               cursor: 'pointer',
               userSelect: 'none',
               transition: 'all 0.15s ease'
@@ -553,7 +553,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
               style={{ accentColor: 'var(--color-primary)', cursor: 'pointer', width: '16px', height: '16px' }}
             />
             <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <span style={{ fontSize: '12px', fontWeight: 700, color: isRecurring ? '#60a5fa' : 'var(--text-main)' }}>
+              <span style={{ fontSize: '12px', fontWeight: 700, color: isRecurring ? 'var(--accent)' : 'var(--text-main)' }}>
                 🔁 Recurring Transaction (Monthly / Subscription)
               </span>
               <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
@@ -567,7 +567,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
             <div style={{ backgroundColor: 'var(--bg-canvas-subtle)', border: '1px solid var(--border-subtle)', borderRadius: '12px', padding: '14px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <span className="material-symbols-outlined" style={{ color: '#3b82f6', fontSize: '18px' }}>account_balance</span>
+                  <span className="material-symbols-outlined" style={{ color: 'var(--accent)', fontSize: '18px' }}>account_balance</span>
                   <label style={{ fontSize: '12px', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
                     Link & Allocate to Loan(s)
                   </label>
@@ -581,9 +581,9 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
                         fontSize: '11px',
                         padding: '3px 8px',
                         borderRadius: '6px',
-                        border: '1px solid rgba(59, 130, 246, 0.3)',
-                        backgroundColor: 'rgba(59, 130, 246, 0.15)',
-                        color: '#60a5fa',
+                        border: '1px solid var(--accent)',
+                        backgroundColor: 'var(--lavender)',
+                        color: 'var(--accent)',
                         fontWeight: 700,
                         cursor: 'pointer'
                       }}
@@ -605,7 +605,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
                         cursor: 'pointer'
                       }}
                     >
-                      Split 50/50
+                      Equal split
                     </button>
                   </div>
                 )}
@@ -634,16 +634,16 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
                         fontWeight: 700,
                         cursor: 'pointer',
                         transition: 'all 0.15s ease',
-                        border: isSelected ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
-                        backgroundColor: isSelected ? '#eff6ff' : '#ffffff',
-                        color: isSelected ? '#1d4ed8' : '#475569'
+                        border: isSelected ? '1.5px solid var(--accent)' : '1px solid var(--border-subtle)',
+                        backgroundColor: isSelected ? 'var(--lavender)' : 'var(--bg-input)',
+                        color: isSelected ? 'var(--accent)' : 'var(--text-muted)'
                       }}
                     >
                       <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>
                         {isSelected ? 'check_box' : 'check_box_outline_blank'}
                       </span>
                       <span>{loan.name}</span>
-                      <span style={{ fontSize: '10px', opacity: 0.8, color: isSelected ? '#2563eb' : '#94a3b8' }}>
+                      <span style={{ fontSize: '10px', opacity: 0.8, color: isSelected ? 'var(--accent)' : 'var(--text-muted)' }}>
                         (#{loan.linkedTag})
                       </span>
                     </button>
@@ -653,17 +653,17 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
 
               {/* Allocation inputs if 2 or more loans are selected */}
               {selectedLoanIds.length > 1 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #e2e8f0' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--border-subtle)' }}>
                   {loans.filter(l => selectedLoanIds.includes(l.id)).map(loan => (
                     <div key={loan.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
                       <div style={{ display: 'flex', flexDirection: 'column' }}>
-                        <span style={{ fontSize: '12px', fontWeight: 700, color: '#1e293b' }}>{loan.name}</span>
-                        <span style={{ fontSize: '10px', color: '#64748b' }}>
+                        <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-main)' }}>{loan.name}</span>
+                        <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
                           Target: {formatCurrency(loan.fixedMonthlyPayment || (loan.initialPrincipal / (loan.termMonths || 12)))}/mo
                         </span>
                       </div>
                       <div style={{ position: 'relative', width: '130px' }}>
-                        <span style={{ position: 'absolute', left: '8px', top: '7px', fontSize: '12px', fontWeight: 700, color: '#64748b' }}>{currencyInfo.symbol}</span>
+                        <span style={{ position: 'absolute', left: '8px', top: '7px', fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>{currencyInfo.symbol}</span>
                         <input
                           type="number"
                           step="0.01"
@@ -677,9 +677,10 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
                             fontSize: '12px',
                             fontWeight: 700,
                             borderRadius: '6px',
-                            border: '1px solid #cbd5e1',
+                            border: '1px solid var(--border-subtle)',
                             outline: 'none',
-                            color: '#0f172a',
+                            color: 'var(--text-main)',
+                            backgroundColor: 'var(--bg-input)',
                             textAlign: 'right'
                           }}
                         />
@@ -688,8 +689,8 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
                   ))}
 
                   {/* Allocation balance status */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px', paddingTop: '6px', borderTop: '1px dashed #cbd5e1', fontSize: '11px', fontWeight: 700 }}>
-                    <span style={{ color: '#64748b' }}>Total Allocated:</span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px', paddingTop: '6px', borderTop: '1px dashed var(--border-subtle)', fontSize: '11px', fontWeight: 700 }}>
+                    <span style={{ color: 'var(--text-muted)' }}>Total Allocated:</span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                       <span style={{ color: Math.abs(allocationDifference) < 0.05 ? 'var(--accent)' : 'var(--apricot)' }}>
                         {formatCurrency(totalAllocated)} / {formatCurrency(currentTotalAmount)}
@@ -824,7 +825,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '0.375rem',
-                boxShadow: '0 4px 6px -1px rgba(124, 58, 237, 0.25)',
+                boxShadow: '0 4px 6px -1px var(--border-subtle)',
                 transition: 'background-color 0.2s'
               }}
             >
