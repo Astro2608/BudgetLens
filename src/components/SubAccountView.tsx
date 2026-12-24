@@ -10,7 +10,6 @@ interface SubAccountViewProps {
   categoryConfigs: Record<CategoryKey, CategoryConfig>;
   onBack: () => void;
   onEdit: () => void;
-  onDelete: () => void;
   onAddTransaction: (tx: Omit<Transaction, 'id'>) => void;
 }
 
@@ -146,11 +145,9 @@ export const SubAccountView: React.FC<SubAccountViewProps> = ({
   categoryConfigs,
   onBack,
   onEdit,
-  onDelete,
 }) => {
   const { formatCurrency } = useCurrency();
   const [timeRange, setTimeRange] = useState<TimeRange>('3M');
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const { rows: allVaultTxs, totalInflow, totalOutflow, currentBalance } = useMemo(
     () => vaultSummary(subAccount, transactions), [transactions, subAccount]);
@@ -204,31 +201,8 @@ export const SubAccountView: React.FC<SubAccountViewProps> = ({
           onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
         >
           <span className="material-symbols-outlined" style={{ fontSize: '17px' }}>arrow_back</span>
-          Dashboard
+          Overview
         </button>
-
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <button type="button" onClick={onEdit}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.45rem 0.875rem', background: `${accentColor}15`, border: `1px solid ${accentColor}35`, borderRadius: '8px', fontSize: '12.5px', fontWeight: 700, color: accentColor, cursor: 'pointer', fontFamily: 'inherit' }}>
-            <span className="material-symbols-outlined" style={{ fontSize: '15px' }}>edit</span>
-            Edit Vault
-          </button>
-          {!confirmDelete ? (
-            <button type="button" onClick={() => setConfirmDelete(true)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.45rem 0.875rem', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: '8px', fontSize: '12.5px', fontWeight: 700, color: '#ef4444', cursor: 'pointer', fontFamily: 'inherit' }}>
-              <span className="material-symbols-outlined" style={{ fontSize: '15px' }}>delete</span>
-              Delete
-            </button>
-          ) : (
-            <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
-              <span style={{ fontSize: '11.5px', color: '#ef4444', fontWeight: 700 }}>Confirm?</span>
-              <button type="button" onClick={onDelete}
-                style={{ padding: '0.4rem 0.75rem', background: '#ef4444', color: 'white', border: 'none', borderRadius: '7px', fontSize: '12px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Yes, Delete</button>
-              <button type="button" onClick={() => setConfirmDelete(false)}
-                style={{ padding: '0.4rem 0.75rem', background: 'var(--bg-canvas-subtle)', border: '1px solid var(--border-subtle)', borderRadius: '7px', fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
-            </div>
-          )}
-        </div>
       </div>
 
       {/* Hero Card */}
@@ -378,7 +352,7 @@ export const SubAccountView: React.FC<SubAccountViewProps> = ({
             <span style={{ fontSize: '11px', color: 'var(--text-subtle)', textAlign: 'center' }}>
               {subAccount.linkRule.linkedCategory || (subAccount.linkRule.linkedTags || []).length > 0
                 ? 'Log transactions with matching category/tags in the main dashboard.'
-                : 'Configure link rules above to automatically pull transactions into this vault.'}
+                : 'Edit this vault in Manage accounts & vaults to automatically pull transactions into this vault.'}
             </span>
           </div>
         ) : (

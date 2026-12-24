@@ -1,48 +1,25 @@
 ﻿import React from 'react';
-import { useAccounts } from '../context/AccountContext';
-import { SubAccountVault } from '../types/account';
-import { Transaction, CategoryKey, CategoryConfig } from '../types/finance';
-import { useCurrency } from '../context/CurrencyContext';
 
 interface SidebarProps {
   inactive: boolean;
   section: string;
   navigate: (section: string) => void;
   closeMenu: () => void;
-  totalBalance?: number;
-  overallRunwayMonths?: number;
   onOpenSettings: () => void;
-  subAccounts: SubAccountVault[];
-  transactions: Transaction[];
-  categoryConfigs: Record<CategoryKey, CategoryConfig>;
   activePage: 'dashboard' | 'history' | 'subaccount';
   historyCount: number;
-  activeSubAccountId: string | null;
   onNavigateDashboard: () => void;
   onNavigateHistory: () => void;
-  onSelectSubAccount: (id: string) => void;
-  onNewSubAccount: () => void;
 }
-
-import { vaultSummary, savingsGoal } from '../utils/savingsGoal';
 
 export const Sidebar: React.FC<SidebarProps> = ({
   inactive, section, navigate, closeMenu,
   onOpenSettings,
-  subAccounts,
-  transactions,
   activePage,
   historyCount,
-  activeSubAccountId,
   onNavigateDashboard,
   onNavigateHistory,
-  onSelectSubAccount,
-  onNewSubAccount,
 }) => {
-  const { activeAccount } = useAccounts();
-  const { formatCurrency } = useCurrency();
-  const mySubAccounts = subAccounts.filter(sv => sv.parentAccountId === activeAccount.id);
-
   return (
     <aside inert={inactive} className="sidebar" onClick={e => { if ((e.target as Element).closest('button,a')) closeMenu(); }}>
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
@@ -91,74 +68,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span>Settings</span>
           </button>
         </nav>
-        <div style={{ margin: '1.25rem 0.75rem 0', flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem', paddingRight: '0.25rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              <span className="material-symbols-outlined" style={{ fontSize: '14px', color: 'var(--text-subtle)' }}>savings</span>
-              <span style={{ fontSize: '10px', fontWeight: 800, color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Savings Vaults</span>
-              {mySubAccounts.length > 0 && (
-                <span style={{ fontSize: '9px', fontWeight: 800, background: 'var(--color-primary-light)', color: 'var(--color-primary)', border: '1px solid var(--color-primary-border)', borderRadius: '99px', padding: '0 5px', lineHeight: '16px' }}>
-                  {mySubAccounts.length}
-                </span>
-              )}
-            </div>
-            <button type="button" onClick={onNewSubAccount} title="Create new savings vault"
-              style={{ width: '22px', height: '22px', borderRadius: '6px', background: 'var(--color-primary-light)', border: '1px solid var(--color-primary-border)', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0, transition: 'background 0.15s' }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-primary-border)')}
-              onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--color-primary-light)')}>
-              <span className="material-symbols-outlined" style={{ fontSize: '14px' }}>add</span>
-            </button>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', overflowY: 'auto', flex: 1, paddingRight: '0.15rem' }}>
-            {mySubAccounts.length === 0 ? (
-              <button type="button" onClick={onNewSubAccount}
-                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.4rem', padding: '1rem 0.75rem', background: 'transparent', border: '1.5px dashed var(--border-subtle)', borderRadius: '10px', cursor: 'pointer', color: 'var(--text-subtle)', fontFamily: 'inherit', transition: 'border-color 0.15s, color 0.15s' }}
-                onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--color-primary)'; e.currentTarget.style.color = 'var(--color-primary)'; }}
-                onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border-subtle)'; e.currentTarget.style.color = 'var(--text-subtle)'; }}>
-                <span className="material-symbols-outlined" style={{ fontSize: '22px' }}>add_circle</span>
-                <span style={{ fontSize: '11px', fontWeight: 700, textAlign: 'center', lineHeight: 1.3 }}>Create your first<br />savings vault</span>
-              </button>
-            ) : (
-              mySubAccounts.map((sv) => {
-                const { currentBalance: balance } = vaultSummary(sv, transactions);
-                const isActive = activePage === 'subaccount' && activeSubAccountId === sv.id;
-                const goalPct = sv.targetAmount && sv.targetAmount > 0 ? savingsGoal(balance, sv.targetAmount, undefined, activeAccount.currency === 'JPY' ? 1 : 100).percent : null;
-                return (
-                  <button key={sv.id} type="button" onClick={() => onSelectSubAccount(sv.id)}
-                    style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', padding: '0.6rem 0.75rem', background: isActive ? `${sv.color}14` : 'transparent', border: `1.5px solid ${isActive ? `${sv.color}40` : 'transparent'}`, borderRadius: '10px', cursor: 'pointer', textAlign: 'left', width: '100%', fontFamily: 'inherit', transition: 'all 0.15s' }}
-                    onMouseEnter={(e) => { if (!isActive) { e.currentTarget.style.background = 'var(--bg-canvas-subtle)'; e.currentTarget.style.borderColor = 'var(--border-subtle)'; } }}
-                    onMouseLeave={(e) => { if (!isActive) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.borderColor = 'transparent'; } }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <div style={{ width: '24px', height: '24px', borderRadius: '6px', backgroundColor: `${sv.color}20`, color: sv.color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                        <span className="material-symbols-outlined" style={{ fontSize: '14px' }}>{sv.icon}</span>
-                      </div>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: '12px', fontWeight: 700, color: isActive ? sv.color : 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.2 }}>{sv.name}</div>
-                        <div style={{ fontSize: '10.5px', fontWeight: 800, color: isActive ? sv.color : 'var(--text-muted)' }}>{formatCurrency(balance)}</div>
-                      </div>
-                    </div>
-                    {goalPct !== null && (
-                      <div>
-                        <div style={{ height: '3px', borderRadius: '99px', backgroundColor: `${sv.color}25`, overflow: 'hidden' }}>
-                          <div style={{ height: '100%', width: `${goalPct}%`, borderRadius: '99px', backgroundColor: sv.color, transition: 'width 0.4s ease' }} />
-                        </div>
-                        <div style={{ fontSize: '9.5px', color: 'var(--text-subtle)', marginTop: '2px', textAlign: 'right' }}>{goalPct.toFixed(0)}% of {formatCurrency(sv.targetAmount!)}</div>
-                      </div>
-                    )}
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-      </div>
-      <div className="sidebar-account" style={{ margin: '0 0.75rem 1rem 0.75rem', padding: '0.625rem 0.875rem', borderRadius: 'var(--radius-md)', backgroundColor: 'var(--bg-canvas-subtle)', border: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}
-        title={`Active Vault: ${activeAccount.name} (${activeAccount.currency}) - Stored in this browser profile`}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 }}>
-          <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: activeAccount.color || '#10b981', display: 'inline-block', flexShrink: 0 }} />
-          <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{activeAccount.name}</span>
-        </div>
-        <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', flexShrink: 0 }}>{activeAccount.currency}</span>
       </div>
     </aside>
   );

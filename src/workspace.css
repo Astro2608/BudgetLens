@@ -37,14 +37,12 @@ button:focus-visible,a:focus-visible,summary:focus-visible {outline:3px solid va
 .sidebar .nav-item.active {background:color-mix(in srgb,var(--accent) 12%,transparent) !important;color:var(--accent)}
 .sidebar .nav-item .material-symbols-outlined {font-size:20px;color:inherit}
 .sidebar>div:first-child {overflow-y:auto !important}
-.sidebar>div:first-child>div:last-child {min-height:150px !important}
 .workspace-content,.header-main-bar {max-width:1370px;margin-inline:auto;padding-inline:clamp(20px,3vw,46px)}
 .workspace-content {gap:20px;padding-top:26px;padding-bottom:70px}
 .workspace-content [id] {scroll-margin-top:92px}
 .top-header {background:var(--bg-canvas);min-height:auto}
 .header-main-bar {min-height:74px;gap:12px}
 .local-label {margin-left:auto;display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text-muted);font-weight:600}
-.account-switcher-trigger {border-color:var(--border-card) !important;padding:7px 11px !important}
 .mobile-nav,.header-main-bar .theme-toggle-btn {cursor:pointer;background:var(--bg-card) !important;border:1px solid var(--border-card);color:inherit;width:39px;height:39px;border-radius:12px;display:grid;place-items:center}
 .theme-toggle-btn span:last-child,.mobile-nav,.nav-shade {display:none}
 @media(max-width:900px){
@@ -58,8 +56,6 @@ button:focus-visible,a:focus-visible,summary:focus-visible {outline:3px solid va
   .local-label {display:none}
   .header-main-bar {gap:6px;padding-inline:12px}
   .theme-toggle-btn {margin-left:auto}
-  .account-switcher-trigger {padding:6px !important}
-  .account-switcher-trigger>div:nth-child(2)>span:first-child {max-width:24vw !important}
   .workspace-content {padding:18px 14px}
   .desk-title h1 {font-size:26px}
   .workspace-content .BudgetLens-card {min-width:0;max-width:100%}

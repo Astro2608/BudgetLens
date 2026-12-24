@@ -131,14 +131,23 @@ The Debt Hub helps you manage loans, credit cards, or mortgages:
 
 ## 9. App Settings and Customization
 
-Click the **Settings** button in the top navigation bar to open the configuration panel. Settings is divided into two tabs:
+### Accounts and vaults
 
-### Tab 1: Preferences and Balances
-- **Opening Cash Balance**: Set your starting bank account balance.
-- **Currency Configuration**: Select your primary currency symbol (USD, EUR, GBP, SGD, INR, JPY, and more).
-- **Security Lock**: Enable a 4-digit PIN code to lock the dashboard using local SHA-256 encryption.
+Open the account name at the top of the screen. Select an account to see its Overview, or use its arrow to browse vaults without switching accounts. Selecting a vault opens it in its parent account.
 
-### Tab 2: Category Manager and Colors
+- **Add account** creates a separate ledger with its own currency and opening balance.
+- **Add vault** tracks a goal or a set of linked transactions under the expanded account. A vault starting balance only changes that vault.
+- **Manage accounts & vaults** lets you select an account or vault to edit or delete. Deleting a vault keeps its transactions. Deleting an account removes its vaults and ledger.
+
+### Dashboard balance
+
+Overview shows the selected account by default. Open **Settings → Dashboard** in the sidebar, enable **Show combined balance**, choose the accounts to include and select **Save & Apply**. New accounts are included by default. This setting applies across accounts in this browser.
+
+Overview now shows a total for each currency. **View breakdown** shows the included accounts. The percentage bar appears for multiple accounts in a currency when all balances are nonnegative and the total is positive. Savings are counted once. The selected account still controls entries, money in and out, spending insights and runway.
+
+Use **Settings → Account balance** to change the selected account’s opening balance.
+
+### Categories
 - **Customize Categories**: View all expense and income categories.
 - **Change Category Colors**: Click the color picker next to any category to choose a custom color for your donut chart and labels.
 - **Add Custom Category**: Create new categories with custom labels and icons.

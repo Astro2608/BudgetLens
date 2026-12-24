@@ -1,3 +1,4 @@
+import { useAccounts } from '../context/AccountContext';
 import { GoalPlan } from './GoalPlan';
 import React, { useState, useEffect } from 'react';
 import {
@@ -15,6 +16,7 @@ interface SubAccountModalProps {
   subAccount?: SubAccountVault | null;
   categoryConfigs: Record<CategoryKey, CategoryConfig>;
   onClose: () => void;
+  onDelete: (id: string) => Promise<void>;
   onCreate?: (input: CreateSubAccountInput) => Promise<void>;
   onUpdate?: (id: string, input: UpdateSubAccountInput) => Promise<void>;
 }
@@ -29,7 +31,20 @@ export const SubAccountModal: React.FC<SubAccountModalProps> = ({
   onClose,
   onCreate,
   onUpdate,
+  onDelete,
 }) => {
+  const { activeAccount } = useAccounts();
+  const [saveError, setSaveError] = useState('');
+  const handleDelete = async () => {
+    if (!subAccount || !window.confirm('Delete “' + subAccount.name + '”? Transactions in ' + activeAccount.name + ' will be kept.')) return;
+    setIsSaving(true);
+    try {
+      await onDelete(subAccount.id);
+      onClose();
+    } catch {
+      setSaveError('Could not delete the vault. Please retry.');
+    } finally { setIsSaving(false); }
+  };
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [selectedIcon, setSelectedIcon] = useState('savings');
@@ -93,6 +108,8 @@ export const SubAccountModal: React.FC<SubAccountModalProps> = ({
       if (mode === 'create' && onCreate) await onCreate(input);
       else if (mode === 'edit' && subAccount && onUpdate) await onUpdate(subAccount.id, input);
       onClose();
+    } catch {
+      setSaveError('Could not save the vault. Please retry.');
     } finally { setIsSaving(false); }
   };
 
@@ -142,7 +159,7 @@ export const SubAccountModal: React.FC<SubAccountModalProps> = ({
                 {mode === 'create' ? 'New Savings Vault' : 'Edit Savings Vault'}
               </h2>
               <p style={{ fontSize: '11.5px', color: 'var(--text-muted)', margin: 0 }}>
-                {mode === 'create' ? 'Create a personal savings pocket' : 'Update vault settings'}
+                {activeAccount.name} · {activeAccount.currency}
               </p>
             </div>
           </div>
@@ -211,9 +228,9 @@ export const SubAccountModal: React.FC<SubAccountModalProps> = ({
 
           {/* Initial Balance */}
           <div>
-            <label style={lbl}>Seed / Starting Balance</label>
+            <label style={lbl}>Vault starting balance</label>
             <input type="number" min="0" value={initialBalance} onChange={(e) => setInitialBalance(e.target.value)}
-              placeholder="Optional — leave blank to start at 0"
+              placeholder="Optional · Affects this vault only"
               style={{ ...inp(), border: `1.5px solid ${errors.initialBalance ? '#ef4444' : 'var(--border-subtle)'}` }} />
             {errors.initialBalance && <span style={{ fontSize: '11px', color: '#ef4444' }}>{errors.initialBalance}</span>}
           </div>
@@ -275,8 +292,11 @@ export const SubAccountModal: React.FC<SubAccountModalProps> = ({
           )}
         </div>
 
+        {saveError && <p role="alert">{saveError}</p>}
         {/* Footer */}
-        <div style={{ padding: '1rem 1.5rem 1.25rem', borderTop: '1px solid var(--border-subtle)', display: 'flex', gap: '0.625rem', justifyContent: 'flex-end' }}>
+        <div style={{ padding: '1rem 1.5rem 1.25rem', borderTop: '1px solid var(--border-subtle)', display: 'flex', gap: '0.625rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+          {mode === 'edit' && <button type="button" disabled={isSaving} onClick={handleDelete}
+            style={{ marginRight: 'auto', color: 'var(--apricot)', background: 'none', border: 0, cursor: 'pointer' }}>Delete vault</button>}
           <button type="button" onClick={onClose} className="btn-secondary" style={{ minWidth: '80px' }}>Cancel</button>
           <button type="button" onClick={handleSubmit} disabled={isSaving}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.625rem 1.25rem', backgroundColor: selectedColor, color: 'white', border: 'none', borderRadius: '8px', fontSize: '13px', fontWeight: 700, cursor: isSaving ? 'wait' : 'pointer', opacity: isSaving ? 0.7 : 1, fontFamily: 'inherit' }}>

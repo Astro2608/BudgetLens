@@ -33,7 +33,8 @@ All data stays on your own computer or device. There is no cloud storage, no use
 - Easy Import: Import bank statements from CSV and PDF files, or add transactions manually.
 - Smart Detection: Automatically detects recurring monthly bills and cleans up merchant names.
 - Loan and Debt Tracking: Track loan balances, interest, and payoff schedules.
-- Multi-Currency: Supports major global currencies, selectable in settings.
+- Use the header dropdown to switch accounts and open their savings vaults.
+- Turn on **Settings → Dashboard → Show combined balance** to see totals by currency for the accounts you choose.
 - Offline Ready: Works completely offline after your first visit.
 
 ---

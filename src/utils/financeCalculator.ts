@@ -1,11 +1,7 @@
 import type { Transaction, FinanceSummary, CategoryRunway, CategoryKey, TimeframeFilter, ChartBucket, CategoryConfig } from '../types/finance';
 import { DEFAULT_CATEGORY_CONFIGS, getCategoryConfig } from '../config/categoryConfig.ts';
 
-export function calculateFinanceSummary(
-  transactions: Transaction[],
-  initialBalance: number = 0,
-  configs: Record<CategoryKey, CategoryConfig> = DEFAULT_CATEGORY_CONFIGS
-): FinanceSummary {
+export function ledgerTotals(transactions: Transaction[], initialBalance: number) {
   // 1. Calculate Incomes, Expenses, and Savings
   let totalIncome = 0;
   let totalExpenses = 0;
@@ -30,6 +26,16 @@ export function calculateFinanceSummary(
 
   // CRITICAL MATH RULE: totalBalance = initialBalance + totalIncome - totalExpenses (Savings is retained)
   const totalBalance = initialBalance + totalIncome - totalExpenses;
+
+  return { totalIncome, totalExpenses, totalSavings, totalBalance };
+}
+
+export function calculateFinanceSummary(
+  transactions: Transaction[],
+  initialBalance: number = 0,
+  configs: Record<CategoryKey, CategoryConfig> = DEFAULT_CATEGORY_CONFIGS
+): FinanceSummary {
+  const { totalIncome, totalExpenses, totalSavings, totalBalance } = ledgerTotals(transactions, initialBalance);
 
   // 2. Compute date range for burn-rate calculation
   const expenseTransactions = transactions.filter(

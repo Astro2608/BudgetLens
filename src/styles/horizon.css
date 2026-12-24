@@ -55,7 +55,6 @@
 .sidebar .nav-item.active {box-shadow:none}
 .sidebar .nav-item.active .material-symbols-outlined {color:var(--accent)}
 .sidebar .nav-menu {gap:3px}
-.sidebar-account {background:var(--bg-card) !important;border-radius:14px !important}
 .utility-actions,.utility-actions button,.choice-row,.choice-row button,.quick-entry h2,.plan-grid h2,.quick-fields button {
   display:flex;align-items:center;gap:8px
 }

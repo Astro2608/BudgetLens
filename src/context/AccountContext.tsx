@@ -12,14 +12,15 @@ import {
 } from '../types/account';
 import { getAppData, saveAppData, saveBatch } from '../utils/fileSystem';
 
+import { getScopedKey } from '../utils/accountLedger';
+export { getScopedKey };
+
 const STORAGE_KEY_VAULTS = 'budgetlens_vaults_list';
 const STORAGE_KEY_ACTIVE_VAULT = 'budgetlens_active_vault_id';
 const STORAGE_KEY_SUBVAULTS = 'budgetlens_subvaults';
 
 // Legacy keys for migration
 const LEGACY_STORAGE_KEY_CURRENCY = 'budgetlens_currency';
-
-export const getScopedKey = (prefix: string, vaultId: string) => `budgetlens_${prefix}_${vaultId}`;
 
 interface AccountContextType {
   accounts: AccountVault[];
@@ -159,40 +160,34 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
       };
     });
 
-    setAccounts(updated);
-    localStorage.setItem(STORAGE_KEY_VAULTS, JSON.stringify(updated));
     await saveAppData(STORAGE_KEY_VAULTS, updated);
+    setAccounts(updated);
+    try { localStorage.setItem(STORAGE_KEY_VAULTS, JSON.stringify(updated)); } catch { /* Startup cache only */ }
   };
 
   const deleteAccount = async (id: string): Promise<boolean> => {
-    // Prevent deleting if it is the only account
-    if (accounts.length <= 1) {
-      console.warn('Cannot delete the last remaining account.');
-      return false;
-    }
-
     const updated = accounts.filter(acc => acc.id !== id);
+    if (!updated.length || updated.length === accounts.length) return false;
+    const remaining = subAccounts.filter(vault => vault.parentAccountId !== id);
+    const nextId = activeAccountId === id ? updated[0].id : activeAccountId;
+    // Commit the account list, its vaults and the selected workspace together.
+    await saveBatch({
+      [STORAGE_KEY_VAULTS]: updated,
+      [STORAGE_KEY_SUBVAULTS]: remaining,
+      [STORAGE_KEY_ACTIVE_VAULT]: nextId,
+      [getScopedKey('txs', id)]: [],
+      [getScopedKey('bal', id)]: 0,
+      [getScopedKey('loans', id)]: [],
+      [getScopedKey('history', id)]: [],
+      [getScopedKey('conf', id)]: null,
+    });
     setAccounts(updated);
-    localStorage.setItem(STORAGE_KEY_VAULTS, JSON.stringify(updated));
-    await saveAppData(STORAGE_KEY_VAULTS, updated);
-
-    // Clean up scoped account storage
+    setSubAccounts(remaining);
+    setActiveAccountId(nextId);
     try {
-      await saveAppData(getScopedKey('txs', id), []);
-      await saveAppData(getScopedKey('bal', id), 0);
-      await saveAppData(getScopedKey('loans', id), []);
-      await saveAppData(getScopedKey('history', id), []);
-      await saveAppData(getScopedKey('conf', id), null);
-    } catch (e) {
-      console.warn('Error purging deleted account storage:', e);
-    }
-
-    // If the active account was deleted, switch to the first available account
-    if (activeAccountId === id) {
-      const fallbackId = updated[0].id;
-      switchAccount(fallbackId);
-    }
-
+      localStorage.setItem(STORAGE_KEY_VAULTS, JSON.stringify(updated));
+      localStorage.setItem(STORAGE_KEY_ACTIVE_VAULT, nextId);
+    } catch { /* Startup cache only */ }
     return true;
   };
 
@@ -218,8 +213,8 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
     };
 
     const updated = [...subAccounts, newSubVault];
-    setSubAccounts(updated);
     await saveAppData(STORAGE_KEY_SUBVAULTS, updated);
+    setSubAccounts(updated);
     return newSubVault;
   };
 
@@ -244,14 +239,14 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
       };
     });
 
-    setSubAccounts(updated);
     await saveAppData(STORAGE_KEY_SUBVAULTS, updated);
+    setSubAccounts(updated);
   };
 
   const deleteSubAccount = async (id: string): Promise<boolean> => {
     const updated = subAccounts.filter(sv => sv.id !== id);
-    setSubAccounts(updated);
     await saveAppData(STORAGE_KEY_SUBVAULTS, updated);
+    setSubAccounts(updated);
     return true;
   };
 

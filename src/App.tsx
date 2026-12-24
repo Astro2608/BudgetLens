@@ -50,22 +50,27 @@ import { exportToMarkdown, exportToCSV } from './utils/exportUtils';
 import { useCurrency } from './context/CurrencyContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AccountProvider, useAccounts, getScopedKey } from './context/AccountContext';
+import { readAccountLedger } from './utils/accountLedger';
+import { readPreferences, savePreferences } from './utils/accountBalances';
+import { useAccountBalances } from './context/useAccountBalances';
+import type { Destination } from './components/AccountSwitcher';
 import { DEFAULT_VAULT_ID } from './types/account';
 import { upgradeExistingTransactionsWithRecurring } from './utils/recurringDetector';
 
 const WELCOME_KEY = 'budgetlens_welcome_done';
 
 const STORAGE_KEY_CONFIGS = 'budgetlens_category_configs';
-const STORAGE_KEY_BALANCE = 'budgetlens_initial_balance';
-const STORAGE_KEY_TXS = 'budgetlens_transactions';
 const STORAGE_KEY_LOANS = 'budgetlens_loans';
 
 // Legacy keys for automatic migration
 const LEGACY_STORAGE_KEY_CONFIGS = 'BudgetLens_category_configs';
-const LEGACY_STORAGE_KEY_BALANCE = 'BudgetLens_initial_balance';
-const LEGACY_STORAGE_KEY_TXS = 'BudgetLens_transactions';
 
-const AppContent: React.FC = () => {
+interface WorkspaceProps {
+  initial?: Destination;
+  switchTo: (destination: Destination) => void;
+}
+
+function AppContent({ initial, switchTo }: WorkspaceProps) {
   const { activeAccount, isAccountDataLoaded, subAccounts, createSubAccount, updateSubAccount, deleteSubAccount } = useAccounts();
   const { formatCurrency } = useCurrency();
   const [isDataLoaded, setIsDataLoaded] = useState(false);
@@ -109,15 +114,36 @@ const AppContent: React.FC = () => {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
   // Page & Sub-account view routing
-  const [activePage, setActivePage] = useState<'dashboard' | 'history' | 'subaccount'>('dashboard');
-  const [activeSubAccountId, setActiveSubAccountId] = useState<string | null>(null);
-  const [isSubAccountModalOpen, setIsSubAccountModalOpen] = useState(false);
-  const [subAccountModalMode, setSubAccountModalMode] = useState<'create' | 'edit'>('create');
-  const [editingSubAccount, setEditingSubAccount] = useState<import('./types/account').SubAccountVault | null>(null);
+  const [activePage, setActivePage] = useState<'dashboard' | 'history' | 'subaccount'>(
+    initial?.action === 'vault' ? 'subaccount' : 'dashboard'
+  );
+  const [activeSubAccountId, setActiveSubAccountId] = useState<string | null>(
+    initial?.action === 'vault' ? initial.vault.id : null
+  );
+  const [vaultEditor, setVaultEditor] = useState<Destination | null>(
+    initial?.action === 'create' || initial?.action === 'edit' ? initial : null
+  );
+  const activeSubAccount = subAccounts.find(sv => sv.id === activeSubAccountId && sv.parentAccountId === activeAccount.id);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [preferences, setPreferences] = useState(readPreferences);
+  const { balances, retryBalances } = useAccountBalances(
+    isDataLoaded && (switcherOpen || preferences.combined), transactions, initialBalance
+  );
 
-  const activeSubAccount = activeSubAccountId
-    ? subAccounts.find(sv => sv.id === activeSubAccountId) || null
-    : null;
+  const selectDestination = (destination: Destination) => {
+    if (destination.accountId !== activeAccount.id) {
+      switchTo(destination);
+    } else if (destination.action === 'edit' || destination.action === 'create') {
+      setVaultEditor(destination);
+    } else if (destination.action === 'vault') {
+      setSection('');
+      setActiveSubAccountId(destination.vault.id);
+      setActivePage('subaccount');
+    } else {
+      navigate('');
+    }
+    window.scrollTo(0, 0);
+  };
 
   // First-run welcome modal — persisted in localStorage so it only shows once
   const [showWelcome, setShowWelcome] = useState<boolean>(
@@ -147,24 +173,13 @@ const AppContent: React.FC = () => {
     let isMounted = true;
     const loadData = async () => {
       try {
-        const txsKey = getScopedKey('txs', activeAccount.id);
         const loansKey = getScopedKey('loans', activeAccount.id);
         const historyKey = getScopedKey('history', activeAccount.id);
-        const balKey = getScopedKey('bal', activeAccount.id);
         const confKey = getScopedKey('conf', activeAccount.id);
-
-        let savedTxs = await getAppData(txsKey);
-        if (!savedTxs && activeAccount.id === DEFAULT_VAULT_ID) {
-          savedTxs = await getAppData(STORAGE_KEY_TXS) || await getAppData(LEGACY_STORAGE_KEY_TXS);
-        }
-
-        if (savedTxs != null && !Array.isArray(savedTxs)) throw new Error('Invalid ledger');
-        if (savedTxs && savedTxs.length > 0) {
-          const upgradedTxs = upgradeExistingTransactionsWithRecurring(savedTxs);
-          if (isMounted) setTransactions(upgradedTxs);
-        } else {
-          if (isMounted) setTransactions([]);
-        }
+        const { rows, opening } = await readAccountLedger(activeAccount.id);
+        if (!isMounted) return;
+        setTransactions(rows.length ? upgradeExistingTransactionsWithRecurring(rows) : []);
+        setInitialBalance(opening);
 
         let savedLoans = await getAppData(loansKey);
         if (!savedLoans && activeAccount.id === DEFAULT_VAULT_ID) {
@@ -179,16 +194,6 @@ const AppContent: React.FC = () => {
         if (isMounted) {
           if (savedHistory != null && !Array.isArray(savedHistory)) throw new Error('Invalid history');
           setAccountHistory(savedHistory ?? []);
-        }
-
-        let savedBal = await getAppData(balKey);
-        if ((savedBal === undefined || savedBal === null) && activeAccount.id === DEFAULT_VAULT_ID) {
-          savedBal = await getAppData(STORAGE_KEY_BALANCE) ?? await getAppData(LEGACY_STORAGE_KEY_BALANCE);
-        }
-        if (isMounted) {
-          const balance = Number(savedBal ?? 0);
-          if (!Number.isFinite(balance)) throw new Error('Invalid opening balance');
-          setInitialBalance(balance);
         }
 
         let savedConf = await getAppData(confKey);
@@ -534,15 +539,9 @@ const AppContent: React.FC = () => {
         section={section}
         navigate={navigate}
         closeMenu={() => setMenuOpen(false)}
-        totalBalance={summary.totalBalance}
-        overallRunwayMonths={summary.overallRunwayMonths}
         onOpenSettings={() => setIsSettingsOpen(true)}
-        subAccounts={subAccounts}
-        transactions={transactions}
-        categoryConfigs={categoryConfigs}
         activePage={activePage}
         historyCount={accountHistory.length}
-        activeSubAccountId={activeSubAccountId}
         onNavigateDashboard={() => {
           setSection('');
           setActiveSubAccountId(null);
@@ -552,18 +551,13 @@ const AppContent: React.FC = () => {
           setActiveSubAccountId(null);
           setActivePage('history');
         }}
-        onSelectSubAccount={(id) => {
-          setActiveSubAccountId(id);
-          setActivePage('subaccount');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onNewSubAccount={() => { setSubAccountModalMode('create'); setEditingSubAccount(null); setIsSubAccountModalOpen(true); }}
       />
 
       {/* Main Wrapper */}
       <div className="main-wrapper" inert={showWelcome}>
         {/* Workspace controls */}
         <Header saving={saveState !== "saved"}
+          switcher={{ open: switcherOpen, activeVault: activeSubAccount, balances, retryBalances, onSelect: selectDestination, onOpenChange: setSwitcherOpen }}
           onMenu={() => setMenuOpen(true)}
           onStartTour={() => setManualTour(true)}
         />
@@ -585,13 +579,12 @@ const AppContent: React.FC = () => {
               onDeleteEntry={handleDeleteHistoryEntry}
             />
           ) : activePage === 'subaccount' && activeSubAccount ? (
-            <SubAccountView
+            <SubAccountView key={activeSubAccount.id}
               subAccount={activeSubAccount}
               transactions={transactions}
               categoryConfigs={categoryConfigs}
               onBack={() => { setActiveSubAccountId(null); setActivePage('dashboard'); }}
-              onEdit={() => { setSubAccountModalMode('edit'); setEditingSubAccount(activeSubAccount); setIsSubAccountModalOpen(true); }}
-              onDelete={async () => { await deleteSubAccount(activeSubAccount.id); setActiveSubAccountId(null); setActivePage('dashboard'); }}
+              onEdit={() => setVaultEditor({ accountId: activeAccount.id, action: 'edit', vault: activeSubAccount })}
               onAddTransaction={handleAddTransaction}
             />
           ) : (
@@ -611,6 +604,7 @@ const AppContent: React.FC = () => {
                   onPlan={() => navigate('runway-section')}
                   saveState={saveState}
                   summary={summary}
+                  preferences={preferences} balances={balances} retryBalances={retryBalances}
                   onAdd={() => setIsAddModalOpen(true)}
                   onScrollToImport={() => setIsImportModalOpen(true)}
                 />
@@ -743,23 +737,28 @@ const AppContent: React.FC = () => {
       />
 
       {/* Sub-Account Vault Create / Edit Modal */}
-      <SubAccountModal
-        isOpen={isSubAccountModalOpen}
-        mode={subAccountModalMode}
-        subAccount={editingSubAccount}
+      {vaultEditor && <SubAccountModal
+        isOpen
+        mode={vaultEditor.action === 'edit' ? 'edit' : 'create'}
+        subAccount={vaultEditor.action === 'edit' ? vaultEditor.vault : null}
         categoryConfigs={categoryConfigs}
-        onClose={() => setIsSubAccountModalOpen(false)}
-        onCreate={async (input) => {
-          await createSubAccount(activeAccount.id, input);
+        onClose={() => setVaultEditor(null)}
+        onCreate={async input => {
+          const vault = await createSubAccount(activeAccount.id, input);
+          selectDestination({ accountId: activeAccount.id, action: 'vault', vault });
         }}
-        onUpdate={async (id, input) => {
-          await updateSubAccount(id, input);
+        onUpdate={updateSubAccount}
+        onDelete={async id => {
+          await deleteSubAccount(id);
+          if (activeSubAccountId === id) navigate('');
         }}
-      />
+      />}
 
       {/* Settings Modal */}
       <SettingsModal
         openBackup={openBackup}
+        preferences={preferences}
+        onSavePreferences={next => { savePreferences(next); setPreferences(next); }}
         isOpen={isSettingsOpen}
         onClose={() => { setIsSettingsOpen(false); setOpenBackup(false); }}
         categoryConfigs={categoryConfigs}
@@ -895,8 +894,14 @@ const AppContent: React.FC = () => {
 };
 
 function Workspace() {
-  const { activeAccount } = useAccounts();
-  return <AppContent key={activeAccount.id} />;
+  const { activeAccount, switchAccount } = useAccounts();
+  // Carry the destination across a keyed remount only for this switch.
+  const [initial, setInitial] = useState<Destination>();
+  useEffect(() => { setInitial(undefined); }, [activeAccount.id]);
+  return <AppContent key={activeAccount.id} initial={initial} switchTo={destination => {
+    setInitial(destination);
+    switchAccount(destination.accountId);
+  }} />;
 }
 
 export const App: React.FC = () => (

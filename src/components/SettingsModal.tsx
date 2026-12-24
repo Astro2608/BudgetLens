@@ -1,3 +1,5 @@
+import type { DashboardPreferences } from '../utils/accountBalances';
+import { useAccounts } from '../context/AccountContext';
 import React, { useState, useEffect } from 'react';
 import { CategoryConfig, CategoryKey, TransactionType } from '../types/finance';
 import { DEFAULT_CATEGORY_CONFIGS, getNextUniqueColor } from '../config/categoryConfig';
@@ -10,6 +12,8 @@ import {
 } from '../utils/bankTemplates';
 
 interface SettingsModalProps {
+  preferences: DashboardPreferences;
+  onSavePreferences: (value: DashboardPreferences) => void;
   openBackup: boolean;
   isOpen: boolean;
   onClose: () => void;
@@ -29,7 +33,7 @@ const AVAILABLE_ICONS = [
 ];
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
-  openBackup,
+  preferences, onSavePreferences, openBackup,
   isOpen,
   onClose,
   categoryConfigs,
@@ -42,7 +46,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const { currencyCode, currencyInfo } = useCurrency();
   const [localConfigs, setLocalConfigs] = useState<Record<CategoryKey, CategoryConfig>>(categoryConfigs);
   const [localBalance, setLocalBalance] = useState<string>(initialBalance.toString());
-  const [activeTab, setActiveTab] = useState<'categories' | 'balance' | 'bank_templates' | 'recovery'>('categories');
+  const { accounts } = useAccounts();
+  const [dashboard, setDashboard] = useState(preferences);
+  const includedCount = accounts.filter(a => !dashboard.excluded.includes(a.id)).length;
+  useEffect(() => { if (isOpen) setDashboard(preferences); }, [preferences, isOpen]);
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'categories' | 'balance' | 'bank_templates' | 'recovery'>('categories');
   useEffect(() => {
     if (isOpen && openBackup) setActiveTab('recovery');
   }, [isOpen, openBackup]);
@@ -222,6 +230,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       alert('Enter a valid opening balance before saving.');
       return;
     }
+    if (dashboard.combined && !includedCount) {
+      setActiveTab('dashboard');
+      return;
+    }
+    if (dashboard !== preferences) {
+      try { onSavePreferences(dashboard); }
+      catch {
+        alert('Could not save dashboard preferences on this device.');
+        return;
+      }
+    }
     onSaveCategoryConfigs(localConfigs);
     onSaveInitialBalance(balance);
 
@@ -303,10 +322,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
             <div>
               <h2 style={{ fontSize: '1.125rem', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                System Settings
+                Settings
               </h2>
               <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: 0 }}>
-                Customize expandable categories, direct color swatches, and opening baseline
+                Manage your dashboard, account and backups.
               </p>
             </div>
           </div>
@@ -327,80 +346,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
-        {/* Tab Toggle Navigation */}
-        <div style={{ padding: '0.75rem 1.5rem 0.25rem 1.5rem', display: 'flex', flexWrap: 'wrap', gap: '0.5rem', borderBottom: '1px solid var(--border-subtle)', flexShrink: 0 }}>
-          <button
-            type="button"
-            onClick={() => setActiveTab('categories')}
-            style={{
-              padding: '0.5rem 1rem',
-              borderRadius: '8px 8px 0 0',
-              border: 'none',
-              borderBottom: activeTab === 'categories' ? '2px solid var(--color-primary)' : '2px solid transparent',
-              fontWeight: 700,
-              fontSize: '13px',
-              color: activeTab === 'categories' ? 'var(--color-primary)' : 'var(--text-muted)',
-              backgroundColor: activeTab === 'categories' ? 'var(--color-primary-light)' : 'transparent',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px'
-            }}
-          >
-            <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>category</span>
-            <span>Dynamic Category Manager ({categories.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('balance')}
-            style={{
-              padding: '0.5rem 1rem',
-              borderRadius: '8px 8px 0 0',
-              border: 'none',
-              borderBottom: activeTab === 'balance' ? '2px solid var(--color-primary)' : '2px solid transparent',
-              fontWeight: 700,
-              fontSize: '13px',
-              color: activeTab === 'balance' ? 'var(--color-primary)' : 'var(--text-muted)',
-              backgroundColor: activeTab === 'balance' ? 'var(--color-primary-light)' : 'transparent',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px'
-            }}
-          >
-            <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>account_balance</span>
-            <span>Account balance</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('bank_templates')}
-            style={{
-              padding: '0.5rem 1rem',
-              borderRadius: '8px 8px 0 0',
-              border: 'none',
-              borderBottom: activeTab === 'bank_templates' ? '2px solid var(--color-primary)' : '2px solid transparent',
-              fontWeight: 700,
-              fontSize: '13px',
-              color: activeTab === 'bank_templates' ? 'var(--color-primary)' : 'var(--text-muted)',
-              backgroundColor: activeTab === 'bank_templates' ? 'var(--color-primary-light)' : 'transparent',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px'
-            }}
-          >
-            <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>view_column</span>
-            <span>Bank Statement Templates ({savedBankTemplates.length})</span>
-          </button>
-          <button type="button" className="backup-tab" aria-pressed={activeTab === 'recovery'}
-            onClick={() => setActiveTab('recovery')}>Backup & recovery</button>
+        <div className="settings-tabs">
+          {([
+            ['dashboard', 'Dashboard'], ['categories', 'Categories'], ['balance', 'Account balance'],
+            ['bank_templates', 'Templates'], ['recovery', 'Backup & recovery']
+          ] as const).map(([tab, label]) => (
+            <button key={tab} type="button" className="backup-tab" aria-pressed={activeTab === tab}
+              onClick={() => setActiveTab(tab)}>{label}</button>
+          ))}
         </div>
 
         {/* Form Body */}
         <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
           <div style={{ padding: '1.25rem 1.5rem', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            {activeTab === 'dashboard' && <div className="dashboard-settings">
+              <label className="combined-toggle">
+                Show combined balance
+                <input type="checkbox" role="switch" checked={dashboard.combined}
+                  onChange={e => setDashboard({ ...dashboard, combined: e.target.checked })}/>
+              </label>
+              <p>Use the combined balance as the main number on Overview. Spending and runway still follow the selected account.</p>
+              {dashboard.combined && <fieldset>
+                <legend>Included accounts</legend>
+                <p>Each currency has its own total. Savings are already included. New accounts are included by default.</p>
+                {accounts.map(account => {
+                  const included = !dashboard.excluded.includes(account.id);
+                  return <label key={account.id}>
+                    <input type="checkbox" checked={included} disabled={included && includedCount === 1}
+                      onChange={() => setDashboard({ ...dashboard, excluded: included
+                        ? [...dashboard.excluded, account.id] : dashboard.excluded.filter(id => id !== account.id) })}/>
+                    <i style={{background: account.color}}/>{account.name}<small>{account.currency}</small>
+                  </label>;
+                })}
+                {includedCount === 1 && accounts.length > 1 && <p>Include another account before removing the last one.</p>}
+                {includedCount === 0 && <p role="alert">Choose at least one account to include.</p>}
+              </fieldset>}
+            </div>}
             {activeTab === 'recovery' && recovery}
             {activeTab === 'categories' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.875rem' }}>
@@ -482,7 +463,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       >
                         <option value="expense">Expense (-)</option>
                         <option value="income">Income (+)</option>
-                        <option value="savings">Savings (Vault)</option>
+                        <option value="savings">Savings</option>
                       </select>
 
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -654,7 +635,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         >
                           <option value="expense">Expense (-)</option>
                           <option value="income">Income (+)</option>
-                          <option value="savings">Savings (Vault)</option>
+                          <option value="savings">Savings</option>
                         </select>
 
                         <button
@@ -959,7 +940,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               backgroundColor: 'var(--bg-card)',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'space-between',
+              justifyContent: activeTab === 'dashboard' ? 'flex-end' : 'space-between',
+              flexWrap: 'wrap',
               gap: '0.75rem',
               flexShrink: 0
             }}
@@ -974,7 +956,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 fontWeight: 600,
                 color: '#ef4444',
                 cursor: 'pointer',
-                display: 'flex',
+                display: activeTab === 'dashboard' ? 'none' : 'flex',
                 alignItems: 'center',
                 gap: '4px',
                 padding: '4px 8px',

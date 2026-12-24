@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { AccountVault, PRESET_VAULT_COLORS, PRESET_VAULT_ICONS } from '../types/account';
+import { useAccounts } from '../context/AccountContext';
 import { SUPPORTED_CURRENCIES } from '../config/currencyConfig';
 
 interface AccountModalProps {
@@ -41,7 +42,10 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const [description, setDescription] = useState('');
   const [currency, setCurrency] = useState('SGD');
   const [icon, setIcon] = useState('account_balance');
-  const [color, setColor] = useState('#10b981');
+  const { accounts } = useAccounts();
+  const suggestedColor = PRESET_VAULT_COLORS.find(c => !accounts.some(a => a.color === c.hex))?.hex
+    ?? PRESET_VAULT_COLORS[accounts.length % PRESET_VAULT_COLORS.length].hex;
+  const [color, setColor] = useState(suggestedColor);
   const [initialBalance, setInitialBalance] = useState<number>(0);
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,14 +65,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
         setDescription('');
         setCurrency('SGD');
         setIcon('account_balance');
-        setColor('#10b981');
+        setColor(suggestedColor);
         setInitialBalance(0);
       }
       setIsDeleting(false);
       setError(null);
       setIsSubmitting(false);
     }
-  }, [isOpen, mode, accountToEdit]);
+  }, [isOpen, mode, accountToEdit, suggestedColor]);
 
   if (!isOpen) return null;
 
@@ -184,12 +188,12 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             </div>
             <div>
               <h3 style={{ fontSize: '16px', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                {mode === 'create' ? 'Create New Account / Vault' : `Edit: ${accountToEdit?.name}`}
+                {mode === 'create' ? 'Add account' : `Edit: ${accountToEdit?.name}`}
               </h3>
               <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: 0 }}>
                 {mode === 'create'
                   ? 'Set up an independent ledger with its own currency and baseline'
-                  : 'Customize your vault settings, color, or icon'}
+                  : 'Customize your account name, currency, color and icon'}
               </p>
             </div>
           </div>
@@ -259,7 +263,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 type="text"
                 required
                 autoFocus
-                placeholder="e.g. DBS Checking, Freelance Vault, Savings..."
+                placeholder="e.g. DBS Checking, Freelance, Savings..."
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 style={{
@@ -330,11 +334,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               {mode === 'create' && (
                 <div>
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-main)', marginBottom: '4px' }}>
-                    Starting Baseline Balance
+                    Opening balance
                   </label>
                   <input
                     type="number"
-                    step="any"
+                    step={currency === 'JPY' ? 1 : 0.01}
                     placeholder="0.00"
                     value={initialBalance || ''}
                     onChange={(e) => setInitialBalance(parseFloat(e.target.value) || 0)}
@@ -384,7 +388,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             {/* Icon Picker */}
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--text-main)', marginBottom: '6px' }}>
-                Vault Icon
+                Account icon
               </label>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '6px' }}>
                 {PRESET_VAULT_ICONS.map((i) => (
@@ -433,7 +437,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   <div>
                     <div style={{ fontSize: '12px', fontWeight: 700, color: '#ef4444' }}>Danger Zone</div>
                     <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                      Delete this account and all its scoped data
+                      Delete this account, its vaults and all its records
                     </div>
                   </div>
                   {!isDeleting ? (

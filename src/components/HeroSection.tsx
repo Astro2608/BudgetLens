@@ -1,4 +1,6 @@
 import { ArrowDownLeft, ArrowUpRight, Plus, Upload, Wallet, Plane } from 'lucide-react';
+import { CombinedBalance, type BalanceProps } from './CombinedBalance';
+import { useAccounts } from '../context/AccountContext';
 import { Horizon } from './Horizon';
 import { useState } from 'react';
 import { useCurrency } from '../context/CurrencyContext';
@@ -6,7 +8,7 @@ import type { FinanceSummary } from '../types/finance';
 import { spendingPaces as scenarios } from '../utils/runwayPlan';
 import './hero.css';
 
-interface Props {
+interface Props extends BalanceProps {
   choice: number;
   select: (index: number) => void;
   summary: FinanceSummary;
@@ -16,7 +18,9 @@ interface Props {
   onAdd: () => void;
 }
 
-export function HeroSection({ choice, select, summary, saveState, onScrollToImport, onAdd, onPlan }: Props) {
+export function HeroSection({ choice, select, summary, saveState, onScrollToImport, onAdd, onPlan, ...balanceProps }: Props) {
+  const { activeAccount } = useAccounts();
+  const { combined, excluded } = balanceProps.preferences;
   const { formatCurrency: money, currencyCode } = useCurrency();
   const { totalBalance, totalIncome, totalExpenses, overallMonthlyBurn, daysRecorded } = summary;
   const [example, showExample] = useState(false);
@@ -41,9 +45,17 @@ export function HeroSection({ choice, select, summary, saveState, onScrollToImpo
     </div>
     <div className="overview">
       <div className="cash-summary">
-        <h2><Wallet size={19}/> Ledger balance <small>{currencyCode}</small></h2>
-        <strong className="balance-number">{money(totalBalance)}</strong>
-        <p title="Opening balance plus income less expenses">Opening balance + money in − money out · Includes savings</p>
+        {combined ? <>
+          <CombinedBalance {...balanceProps}/>
+          <div className="active-balance">
+            <span>{activeAccount.name}{excluded.includes(activeAccount.id) && <small>Excluded from total</small>}</span>
+            <strong>{money(totalBalance)}</strong>
+          </div>
+        </> : <>
+          <h2><Wallet size={19}/> {activeAccount.name} <small>{currencyCode}</small></h2>
+          <strong className="balance-number">{money(totalBalance)}</strong>
+          <p title="Opening balance plus income less expenses">Opening balance + money in − money out · Includes savings</p>
+        </>}
         <div className="totals">
           <div><span><ArrowDownLeft/> Money in</span><strong key={totalIncome}>{money(totalIncome)}</strong></div>
           <div><span><ArrowUpRight/> Money out</span><strong key={totalExpenses}>{money(totalExpenses)}</strong></div>
@@ -52,7 +64,7 @@ export function HeroSection({ choice, select, summary, saveState, onScrollToImpo
       </div>
       <div className="outlook">
         <Horizon pace={choice}/>
-        <h2><Plane size={19}/> {demo ? 'Sample runway' : 'Cash runway'}</h2>
+        <h2><Plane size={19}/> {demo ? 'Sample runway' : 'Cash runway'}{combined && !demo && <small> · {activeAccount.name}</small>}</h2>
         {!demo && <button className="plan-link" onClick={onPlan}>Explore scenarios →</button>}
         {ready || demo ? <>
           <div aria-live="polite">
