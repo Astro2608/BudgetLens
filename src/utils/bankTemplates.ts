@@ -155,6 +155,25 @@ export const BUILT_IN_TEMPLATES: BankTemplate[] = [
       { type: 'remove_text', pattern: '\\b\\d{2} [A-Z]{3} \\d{4}\\b.*' } // e.g., removes "25 MAY 3314..."
     ]
   },
+  {
+    id: 'trust_bank_sg',
+    name: 'Trust Bank (Singapore)',
+    currency: 'SGD',
+    isBuiltIn: true,
+    signatureKeywords: ['trust bank singapore', 'savings account by trust', 'posting date', 'amount in fcy', 'amount in sgd'],
+    mapping: { dateCol: 0, descCol: 2, amountCol: 3 },
+    noisePatterns: [
+      /^Trust\s+Bank\s+Singapore/i,
+      /^GST\s+Reg\s+No/i,
+      /^ACTIVITY\s+SUMMARY$/i,
+      /^TRANSACTION\s+DETAILS$/i,
+      /^IMPORTANT\s+NOTICE$/i,
+      /^DEPOSIT\s+INSURANCE\s+SCHEME$/i,
+      /^Savings\s+Account\s+by\s+Trust$/i,
+      /^Main\s+Account$/i,
+      /^\*All\s+interest\s+earned/i,
+    ]
+  },
 
   // Union Bank of India
   {
@@ -387,8 +406,10 @@ export function parseCleanFinancialAmount(raw: any): {
 
 /**
  * Universal date normalizer: YYYY-MM-DD
+ * Accepts optional fallbackYear for statements that omit the year on transaction rows (e.g. "02 Jan").
  */
-export function normalizeDateUniversal(raw: string): string {
+export function normalizeDateUniversal(raw: string, fallbackYear?: number): string {
+  const defaultYear = fallbackYear && fallbackYear >= 1970 ? fallbackYear : new Date().getFullYear();
   if (!raw) return new Date().toISOString().split('T')[0];
   const str = raw.trim();
 
@@ -406,12 +427,12 @@ export function normalizeDateUniversal(raw: string): string {
     jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12'
   };
 
-  // Pattern 2: 10-Sep-2026 or 10 Sep 2026 or 10/Sep/26
-  const textMatch = str.match(/(\d{1,2})[\s/-]([a-zA-Z]{3})[\s/-]?(\d{2,4})?/i);
+  // Pattern 2: 10-Sep-2026 or 10 Sep 2026 or 10/Sep/26 or 02 Jan (year inferred from fallbackYear)
+  const textMatch = str.match(/(\d{1,2})[\s/-]([a-zA-Z]{3})[a-zA-Z]*(?:[\s/-]+(\d{2,4}))?/i);
   if (textMatch) {
     const day = textMatch[1].padStart(2, '0');
     const month = monthNames[textMatch[2].toLowerCase()] || '01';
-    let year = textMatch[3] ? textMatch[3] : `${new Date().getFullYear()}`;
+    let year = textMatch[3] ? textMatch[3] : `${defaultYear}`;
     if (year.length === 2) year = `20${year}`;
     return `${year}-${month}-${day}`;
   }

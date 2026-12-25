@@ -91,13 +91,38 @@ export const BANK_PDF_EXTENSIONS: Record<string, BankTemplatePdfExtensions> = {
     ],
   },
 
+  trust_bank_sg: {
+    noisePatterns: [
+      /^Trust\s+Bank\s+Singapore/i,
+      /^GST\s+Reg\s+No/i,
+      /^ACTIVITY\s+SUMMARY$/i,
+      /^TRANSACTION\s+DETAILS$/i,
+      /^IMPORTANT\s+NOTICE$/i,
+      /^DEPOSIT\s+INSURANCE\s+SCHEME$/i,
+      /^Savings\s+Account\s+by\s+Trust$/i,
+      /^Main\s+Account$/i,
+      /^\*All\s+interest\s+earned/i,
+      /^For\s+any\s+questions,\s+our\s+Trust/i,
+      /^Singapore\s+dollar\s+deposits\s+of\s+non-bank/i,
+      /^HELLO!$/i,
+      /^YOUR\s+SAVINGS\s+ACCOUNT\s+BY\s+TRUST/i,
+      /^Statement\s+period\b/i,
+      /^Statement\s+date\b/i,
+      /^Account\s+Statement\b/i,
+    ],
+    balanceBroughtForwardKeywords: [
+      /(?:^|\b)Previous\s+balance\b/i,
+      /(?:^|\b)Balance\s+Brought\s+Forward\b/i,
+    ],
+  },
+
   // Universal safe defaults for all other 14+ global banks
   generic_global: {
     noisePatterns: [
       /^Page\s+\d+(\s*of\s*\d+)?$/i,
       /^Continued\s+on\s+next\s+page/i,
       /^Statement\s+of\s+Account$/i,
-      /^Closing\s+Balance$/i,
+      /^(?:\d{1,2}\s+[A-Za-z]{3}(?:\s+\d{2,4})?\s+)?Closing\s+Balance\b/i,
     ],
     balanceBroughtForwardKeywords: [
       /^(Balance\s+Brought\s+Forward|Opening\s+Balance|Beginning\s+Balance|Previous\s+Balance|B\/F)$/i,
