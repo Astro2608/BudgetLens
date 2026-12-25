@@ -36,8 +36,8 @@ export const LoanSmartMatchBanner: React.FC<LoanSmartMatchBannerProps> = ({
   return (
     <div
       style={{
-        backgroundColor: '#f8fafc',
-        border: '1.5px solid #c7d2fe',
+        backgroundColor: 'var(--bg-canvas-subtle)',
+        border: '1.5px solid rgba(99, 102, 241, 0.35)',
         borderRadius: '12px',
         padding: '12px 14px',
         marginTop: '8px',
@@ -45,7 +45,7 @@ export const LoanSmartMatchBanner: React.FC<LoanSmartMatchBannerProps> = ({
         display: 'flex',
         flexDirection: 'column',
         gap: '10px',
-        boxShadow: '0 2px 8px rgba(99, 102, 241, 0.08)'
+        boxShadow: 'var(--shadow-sm)'
       }}
       onClick={e => e.stopPropagation()}
     >
@@ -57,21 +57,22 @@ export const LoanSmartMatchBanner: React.FC<LoanSmartMatchBannerProps> = ({
               width: '28px',
               height: '28px',
               borderRadius: '8px',
-              backgroundColor: '#e0e7ff',
+              backgroundColor: 'rgba(99, 102, 241, 0.16)',
+              border: '1px solid rgba(99, 102, 241, 0.28)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#4f46e5',
+              color: '#818cf8',
               flexShrink: 0
             }}
           >
             <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>auto_awesome</span>
           </div>
           <div>
-            <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#1e1b4b' }}>
+            <div style={{ fontSize: '12.5px', fontWeight: 800, color: 'var(--text-main)' }}>
               Smart Match: {candidates.length} Untagged Payment{candidates.length > 1 ? 's' : ''} Found
             </div>
-            <div style={{ fontSize: '11px', color: '#4338ca', lineHeight: 1.3 }}>
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)', lineHeight: 1.3 }}>
               Matches ~{formatCurrency(monthlyTargetPayment)} (±$2.00). Are these payments for this loan?
             </div>
           </div>
@@ -83,7 +84,7 @@ export const LoanSmartMatchBanner: React.FC<LoanSmartMatchBannerProps> = ({
           style={{
             background: 'none',
             border: 'none',
-            color: '#94a3b8',
+            color: 'var(--text-subtle)',
             fontSize: '11px',
             cursor: 'pointer',
             padding: '2px 6px',
@@ -106,21 +107,21 @@ export const LoanSmartMatchBanner: React.FC<LoanSmartMatchBannerProps> = ({
           justifyContent: 'space-between',
           alignItems: 'center',
           fontSize: '11px',
-          padding: '4px 0',
-          borderTop: '1px solid #e0e7ff',
-          borderBottom: '1px solid #e0e7ff'
+          padding: '5px 0',
+          borderTop: '1px solid var(--border-subtle)',
+          borderBottom: '1px solid var(--border-subtle)'
         }}
       >
-        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontWeight: 700, color: '#312e81' }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontWeight: 700, color: 'var(--text-main)' }}>
           <input
             type="checkbox"
             checked={selectedCandidateIds.length === candidates.length && candidates.length > 0}
             onChange={onToggleSelectAll}
-            style={{ cursor: 'pointer', accentColor: '#4f46e5' }}
+            style={{ cursor: 'pointer', accentColor: '#6366f1' }}
           />
           Select All ({candidates.length})
         </label>
-        <span style={{ color: '#6366f1', fontWeight: 600 }}>
+        <span style={{ color: '#818cf8', fontWeight: 600 }}>
           {selectedCandidateIds.length} of {candidates.length} selected
         </span>
       </div>
@@ -146,10 +147,10 @@ export const LoanSmartMatchBanner: React.FC<LoanSmartMatchBannerProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                padding: '6px 10px',
+                padding: '7px 10px',
                 borderRadius: '8px',
-                backgroundColor: isSelected ? '#eef2ff' : '#ffffff',
-                border: `1px solid ${isSelected ? '#c7d2fe' : '#e2e8f0'}`,
+                backgroundColor: isSelected ? 'rgba(99, 102, 241, 0.12)' : 'var(--bg-card)',
+                border: `1px solid ${isSelected ? 'rgba(99, 102, 241, 0.38)' : 'var(--border-subtle)'}`,
                 cursor: 'pointer',
                 fontSize: '11.5px',
                 transition: 'all 0.15s ease'
@@ -160,18 +161,18 @@ export const LoanSmartMatchBanner: React.FC<LoanSmartMatchBannerProps> = ({
                   type="checkbox"
                   checked={isSelected}
                   onChange={() => {}}
-                  style={{ cursor: 'pointer', accentColor: '#4f46e5' }}
+                  style={{ cursor: 'pointer', accentColor: '#6366f1' }}
                 />
                 <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                  <span style={{ fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <span style={{ fontWeight: 700, color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {tx.title}
                   </span>
-                  <span style={{ fontSize: '10px', color: '#64748b' }}>
+                  <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
                     {tx.date} • #{tx.category}
                   </span>
                 </div>
               </div>
-              <div style={{ fontWeight: 800, color: '#dc2626', flexShrink: 0 }}>
+              <div style={{ fontWeight: 800, color: '#f87171', flexShrink: 0 }}>
                 {formatCurrency(tx.amount)}
               </div>
             </div>
@@ -187,9 +188,9 @@ export const LoanSmartMatchBanner: React.FC<LoanSmartMatchBannerProps> = ({
           style={{
             padding: '6px 12px',
             borderRadius: '6px',
-            border: '1px solid #cbd5e1',
-            backgroundColor: '#ffffff',
-            color: '#64748b',
+            border: '1px solid var(--border-subtle)',
+            backgroundColor: 'var(--bg-card)',
+            color: 'var(--text-muted)',
             fontSize: '11.5px',
             fontWeight: 600,
             cursor: 'pointer'
@@ -205,15 +206,15 @@ export const LoanSmartMatchBanner: React.FC<LoanSmartMatchBannerProps> = ({
             padding: '6px 14px',
             borderRadius: '6px',
             border: 'none',
-            backgroundColor: selectedCandidateIds.length === 0 ? '#cbd5e1' : '#4f46e5',
-            color: '#ffffff',
+            backgroundColor: selectedCandidateIds.length === 0 ? 'var(--border-subtle)' : '#6366f1',
+            color: selectedCandidateIds.length === 0 ? 'var(--text-subtle)' : '#ffffff',
             fontSize: '11.5px',
             fontWeight: 700,
             cursor: selectedCandidateIds.length === 0 ? 'not-allowed' : 'pointer',
             display: 'flex',
             alignItems: 'center',
             gap: '4px',
-            boxShadow: selectedCandidateIds.length > 0 ? '0 2px 4px rgba(79, 70, 229, 0.25)' : 'none',
+            boxShadow: selectedCandidateIds.length > 0 ? '0 2px 6px rgba(99, 102, 241, 0.3)' : 'none',
             transition: 'all 0.15s ease'
           }}
         >
