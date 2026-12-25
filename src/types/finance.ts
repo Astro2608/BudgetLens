@@ -28,6 +28,27 @@ export interface Transaction {
   runningBalance?: number;
   balanceMismatch?: boolean;
   expectedBalance?: number;
+  /** Origin bank statement section label (e.g. "Main Account", "Emergency Funds") */
+  bankSection?: string;
+  /** Role of the origin bank section for durable split/merge tracking */
+  bankSectionRole?: 'main' | 'vault';
+  /** True when this row is part of an internal transfer between bank sections/vaults */
+  isInternalTransfer?: boolean;
+  /** Direction within its own bank section/vault (prevents sign inversion in Vault views) */
+  vaultDirection?: 'in' | 'out';
+  /** Shared ID linking the two mirror legs of an internal bank transfer */
+  transferPairId?: string;
+}
+
+export interface DetectedBankSection {
+  name: string;
+  role: 'main' | 'vault';
+  slug: string;
+  transactionCount: number;
+  externalCount: number;
+  internalTransferCount: number;
+  openingBalance?: number;
+  closingBalance?: number;
 }
 
 export interface CategoryRunway {

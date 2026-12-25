@@ -1,7 +1,8 @@
 import type { CategoryConfig, Transaction } from '../types/finance';
 
 const merchant = (row: Transaction) => row.title.trim().replace(/\s+/g,' ').toLowerCase();
-const identity = (row: Transaction) => JSON.stringify([row.date, merchant(row), row.type, Number(row.amount)]);
+const identity = (row: Transaction) =>
+  JSON.stringify([row.date, merchant(row), row.type, Number(row.amount), row.bankSection || '']);
 
 export function reviewBatch(rows: Transaction[], ledger: Transaction[], configs: Record<string, CategoryConfig>, corrections: ReadonlySet<string> = new Set()) {
   const known = new Set(ledger.map(identity));

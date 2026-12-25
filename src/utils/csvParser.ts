@@ -1,5 +1,5 @@
 import Papa from 'papaparse';
-import { Transaction, CategoryKey, TransactionType } from '../types/finance';
+import { Transaction, CategoryKey, TransactionType, DetectedBankSection } from '../types/finance';
 import { detectCategoryFromTitle, matchCategory } from '../config/categoryConfig';
 
 import { parseCleanFinancialAmount, reconcileRunningBalances } from './bankTemplates';
@@ -17,6 +17,8 @@ export interface CSVParseResult {
   balanceDiscrepancyCount?: number;
   /** Mathematical self-healing reconciliation report (PDF imports only) */
   reconciliation?: MathReconciliationReport;
+  /** Detected account/vault sections in multi-section bank statements (e.g. Main Account, Emergency Funds) */
+  detectedSections?: DetectedBankSection[];
 }
 
 interface ColumnMapping {

@@ -22,6 +22,12 @@ import {
   healAndReconcileTransactions,
   countUnrecognizedTransactions
 } from './pdfAccuracyEngine';
+import {
+  isMainSectionName,
+  buildSectionTags,
+  pairInternalVaultTransfers,
+  buildDetectedSections
+} from './bankVaultUtils';
 
 // Attach to globalThis so PDF.js fake worker fallback ALWAYS succeeds without network fetch
 if (typeof globalThis !== 'undefined') {
@@ -52,6 +58,14 @@ interface ColumnZone {
 interface PdfLine {
   y: number;
   items: TextItem[];
+}
+
+interface PageTableSection {
+  headerY: number;
+  headingY?: number;
+  endY: number;
+  zones: ColumnZone[];
+  sectionName: string;
 }
 
 interface HeaderPhrase {
@@ -288,6 +302,48 @@ function detectHeaderZonesOnLine(line: PdfLine): ColumnZone[] | null {
   });
 }
 
+/**
+ * Finds the section/account heading line directly above a detected table header
+ * (e.g. "Main Account", "Emergency Funds", "Japan Trip") while skipping page headers & previous rows.
+ */
+function findSectionHeadingAbove(
+  lines: PdfLine[],
+  headerIdx: number,
+  fallbackName: string
+): { name: string; headingY?: number } {
+  const PAGE_CHROME_RX =
+    /^(?:trust\s+bank\s+singapore|gst\s+reg\s+no|transaction\s+details|activity\s+summary|important\s+notice|deposit\s+insurance|savings\s+account\s+by\s+trust|page\s+\d+(?:\s*of\s*\d+)?)/i;
+  const ROW_LIKE_RX =
+    /\b(?:previous\s+balance|closing\s+balance|opening\s+balance|balance\s+brought\s+forward|balance\s+carried\s+forward)\b/i;
+
+  for (let i = headerIdx - 1; i >= Math.max(0, headerIdx - 4); i--) {
+    const candidate = lines[i].items.map((it) => it.str.trim()).join(' ').replace(/\s+/g, ' ').trim();
+    if (!candidate || candidate.length < 2 || candidate.length > 60) continue;
+    if (PAGE_CHROME_RX.test(candidate)) continue;
+    if (ROW_LIKE_RX.test(candidate)) break;
+    // Skip data rows (dates or ending currency figures)
+    if (DATE_REGEX.test(candidate)) break;
+    if (/\d+\.\d{2}$/.test(candidate)) break;
+    return { name: candidate, headingY: lines[i].y };
+  }
+
+  return { name: fallbackName };
+}
+
+/**
+ * Extracts closing balance from a "Closing balance" line (e.g. "31 Oct Closing balance 2,750.00").
+ */
+function extractClosingBalanceFromLine(lineText: string, lineTokens: string[]): number | undefined {
+  if (!/\bclosing\s+balance\b/i.test(lineText)) return undefined;
+  for (let i = lineTokens.length - 1; i >= 0; i--) {
+    const tok = lineTokens[i].trim();
+    if (!/\d/.test(tok)) continue;
+    const parsed = parseCleanFinancialAmount(tok);
+    if (/\d+\.\d{2}/.test(tok) || parsed.amount > 0) return parsed.amount;
+  }
+  return undefined;
+}
+
 export async function parseBankPDF(file: File): Promise<CSVParseResult> {
   const arrayBuffer = await file.arrayBuffer();
   const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
@@ -300,12 +356,21 @@ export async function parseBankPDF(file: File): Promise<CSVParseResult> {
   const extractedRawRows: string[][] = [];
   const rawColumnLabels = ['Date', 'Ref / Chq No', 'Description / Narration', 'Amount', 'Withdrawal (Debit)', 'Deposit (Credit)', 'Closing Balance'];
 
-  // Opening balance seed from "Balance Brought Forward" / "Previous balance" line
+  // Opening balance seed from "Balance Brought Forward" / "Previous balance" line (Main Account)
   let openingBalance: number | undefined;
+  const sectionBalances = new Map<string, { openingBalance?: number; closingBalance?: number }>();
 
-  // PASS 1: Extract horizontal lines across all pages and detect global metadata & headers
-  const pages: { pageNum: number; lineMap: PdfLine[]; headerY: number; zones: ColumnZone[] | null }[] = [];
+  const recordSectionBalance = (sectionName: string, kind: 'opening' | 'closing', value: number) => {
+    const existing = sectionBalances.get(sectionName) || {};
+    if (kind === 'opening' && existing.openingBalance === undefined) existing.openingBalance = value;
+    if (kind === 'closing') existing.closingBalance = value;
+    sectionBalances.set(sectionName, existing);
+  };
+
+  // PASS 1: Extract horizontal lines across all pages and detect ALL table sections on every page
+  const pages: { pageNum: number; lineMap: PdfLine[]; tables: PageTableSection[] }[] = [];
   let fullPdfText = '';
+  let lastSeenSectionName = 'Main Account';
 
   for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
     const page = await pdf.getPage(pageNum);
@@ -339,379 +404,410 @@ export async function parseBankPDF(file: File): Promise<CSVParseResult> {
       fullPdfText += ' ' + line.items.map((i) => i.str.trim()).join(' ');
     });
 
-    let headerY = -1;
-    let zones: ColumnZone[] | null = null;
-    for (const line of lineMap) {
-      const detected = detectHeaderZonesOnLine(line);
+    // Detect ALL table headers on this page (supports multi-section pages like Trust Main + Emergency Funds!)
+    const tables: PageTableSection[] = [];
+    for (let idx = 0; idx < lineMap.length; idx++) {
+      const detected = detectHeaderZonesOnLine(lineMap[idx]);
       if (detected) {
-        headerY = line.y;
-        zones = detected;
-        break;
+        const heading = findSectionHeadingAbove(lineMap, idx, lastSeenSectionName);
+        lastSeenSectionName = heading.name;
+        tables.push({
+          headerY: lineMap[idx].y,
+          headingY: heading.headingY,
+          endY: -Infinity,
+          zones: detected,
+          sectionName: heading.name
+        });
       }
     }
 
-    pages.push({ pageNum, lineMap, headerY, zones });
+    // Bound each table's bottom Y to the next table's heading (or header) on the same page
+    for (let t = 0; t < tables.length - 1; t++) {
+      const next = tables[t + 1];
+      tables[t].endY = (next.headingY ?? next.headerY) + 1;
+    }
+
+    pages.push({ pageNum, lineMap, tables });
   }
 
-  // Detect bank template & statement period across the entire document (not just page 1!)
+  // Detect bank template & statement period across the entire document
   const matchedTemplate = detectBankTemplateByKeywords(fullPdfText);
   const statementPeriod = extractStatementPeriod(fullPdfText);
-  const hasAnyTableHeader = pages.some((p) => p.zones !== null);
+  const hasAnyTableHeader = pages.some((p) => p.tables.length > 0);
 
-  let detectedZones: ColumnZone[] = [];
+  let activeZones: ColumnZone[] = [];
+  let activeSectionName = 'Main Account';
 
-  // PASS 2: Parse transaction rows using global template + discovered table zones
-  for (const pageData of pages) {
-    if (pageData.zones) {
-      detectedZones = pageData.zones;
+  const processLine = (line: PdfLine, zones: ColumnZone[], sectionName: string) => {
+    const sectionRole: 'main' | 'vault' = isMainSectionName(sectionName) ? 'main' : 'vault';
+    const fullLineText = line.items.map((i) => i.str.trim()).join(' ');
+    const lineTokenStrings = line.items.map((i) => i.str.trim()).filter(Boolean);
+
+    // Capture per-section opening/closing balances BEFORE quarantining noise lines
+    const openSeed = extractOpeningBalanceFromLine(fullLineText, lineTokenStrings, matchedTemplate?.id);
+    if (openSeed !== undefined) {
+      recordSectionBalance(sectionName, 'opening', openSeed);
+      if (sectionRole === 'main' && openingBalance === undefined) {
+        openingBalance = openSeed;
+      }
+      return;
     }
 
-    // Never run loose fallback line parsing on cover/summary pages when the PDF has a real table elsewhere
-    if (hasAnyTableHeader && detectedZones.length < 3) {
-      continue;
+    const closeSeed = extractClosingBalanceFromLine(fullLineText, lineTokenStrings);
+    if (closeSeed !== undefined) {
+      recordSectionBalance(sectionName, 'closing', closeSeed);
+      return;
     }
 
-    const pageHeaderY = pageData.headerY;
+    // MODULE A: Quarantine known noise lines (page headers, account labels, section pills)
+    if (isQuarantinedNoiseLine(fullLineText, matchedTemplate?.id)) {
+      return;
+    }
 
-    pageData.lineMap.forEach((line) => {
-      // Ignore header line and any metadata lines placed above the table header
-      if (pageHeaderY !== -1 && line.y >= pageHeaderY - 2) {
-        return;
-      }
+    // Spatial table parser
+    if (zones.length >= 3) {
+      const cellMap: Record<string, string[]> = {
+        date: [],
+        ref: [],
+        description: [],
+        fcy: [],
+        amount: [],
+        debit: [],
+        credit: [],
+        balance: []
+      };
 
-      const fullLineText = line.items.map((i) => i.str.trim()).join(' ');
-
-      // MODULE A: Quarantine known noise lines (page headers, account labels, section pills)
-      if (isQuarantinedNoiseLine(fullLineText, matchedTemplate?.id)) {
-        return;
-      }
-
-      // MODULE B: Detect "Balance Brought Forward" / "Previous balance" seed
-      const lineTokenStrings = line.items.map((i) => i.str.trim()).filter(Boolean);
-      const seed = extractOpeningBalanceFromLine(fullLineText, lineTokenStrings, matchedTemplate?.id);
-      if (seed !== undefined) {
-        if (openingBalance === undefined) {
-          openingBalance = seed;
-        }
-        return; // Balance header row — never a transaction
-      }
-
-      // If we have spatial zones established, bucket tokens into table columns
-      if (detectedZones.length >= 3) {
-        const cellMap: Record<string, string[]> = {
-          date: [],
-          ref: [],
-          description: [],
-          fcy: [],
-          amount: [],
-          debit: [],
-          credit: [],
-          balance: []
-        };
-
-        line.items.forEach((item) => {
-          const itemMidX = item.x + (item.width || 0) / 2;
-          const matchedZone = detectedZones.find((z) => itemMidX >= z.minX && itemMidX < z.maxX);
-          if (matchedZone) {
-            cellMap[matchedZone.key].push(item.str.trim());
-          } else {
-            let closest = detectedZones[0];
-            let minDist = Math.abs(itemMidX - closest.centerX);
-            for (let i = 1; i < detectedZones.length; i++) {
-              const d = Math.abs(itemMidX - detectedZones[i].centerX);
-              if (d < minDist) {
-                minDist = d;
-                closest = detectedZones[i];
-              }
+      line.items.forEach((item) => {
+        const itemMidX = item.x + (item.width || 0) / 2;
+        const matchedZone = zones.find((z) => itemMidX >= z.minX && itemMidX < z.maxX);
+        if (matchedZone) {
+          cellMap[matchedZone.key].push(item.str.trim());
+        } else {
+          let closest = zones[0];
+          let minDist = Math.abs(itemMidX - closest.centerX);
+          for (let i = 1; i < zones.length; i++) {
+            const d = Math.abs(itemMidX - zones[i].centerX);
+            if (d < minDist) {
+              minDist = d;
+              closest = zones[i];
             }
-            cellMap[closest.key].push(item.str.trim());
           }
-        });
-
-        const rowDateStr = cellMap.date.join(' ').trim();
-        const rowRefStr = cellMap.ref.join(' ').trim();
-        const rowDescStr = cellMap.description.join(' ').trim();
-        const rowFcyStr = cellMap.fcy.join(' ').trim();
-        const rowAmountStr = cellMap.amount.join(' ').trim();
-        const rowDebitStr = cellMap.debit.join(' ').trim();
-        const rowCreditStr = cellMap.credit.join(' ').trim();
-        const rowBalanceStr = cellMap.balance.join(' ').trim();
-
-        const combinedRowText = `${rowDateStr} ${rowRefStr} ${rowDescStr}`.toLowerCase();
-        // Ignore balance headers, summaries, or footers (including date-prefixed rows like "01 Jan Previous balance")
-        if (
-          combinedRowText.includes('balance brought forward') ||
-          combinedRowText.includes('balance carried forward') ||
-          combinedRowText.includes('total balance carried forward') ||
-          combinedRowText.includes('previous balance') ||
-          combinedRowText.includes('closing balance') ||
-          combinedRowText.includes('opening balance') ||
-          combinedRowText.includes('account summary') ||
-          combinedRowText.includes('summary of currency')
-        ) {
-          return;
+          cellMap[closest.key].push(item.str.trim());
         }
+      });
 
-        const dateMatch = rowDateStr.match(DATE_REGEX);
-        const hasDate = Boolean(dateMatch);
-        const debitParsed = parseCleanFinancialAmount(rowDebitStr);
-        const creditParsed = parseCleanFinancialAmount(rowCreditStr);
-        const amountParsed = parseCleanFinancialAmount(rowAmountStr);
-        const balanceParsed = parseCleanFinancialAmount(rowBalanceStr);
+      const rowDateStr = cellMap.date.join(' ').trim();
+      const rowRefStr = cellMap.ref.join(' ').trim();
+      const rowDescStr = cellMap.description.join(' ').trim();
+      const rowFcyStr = cellMap.fcy.join(' ').trim();
+      const rowAmountStr = cellMap.amount.join(' ').trim();
+      const rowDebitStr = cellMap.debit.join(' ').trim();
+      const rowCreditStr = cellMap.credit.join(' ').trim();
+      const rowBalanceStr = cellMap.balance.join(' ').trim();
 
-        const hasValidAmount = debitParsed.amount > 0 || creditParsed.amount > 0 || amountParsed.amount > 0;
+      const combinedRowText = `${rowDateStr} ${rowRefStr} ${rowDescStr}`.toLowerCase();
+      if (
+        combinedRowText.includes('balance brought forward') ||
+        combinedRowText.includes('balance carried forward') ||
+        combinedRowText.includes('total balance carried forward') ||
+        combinedRowText.includes('previous balance') ||
+        combinedRowText.includes('closing balance') ||
+        combinedRowText.includes('opening balance') ||
+        combinedRowText.includes('account summary') ||
+        combinedRowText.includes('summary of currency')
+      ) {
+        return;
+      }
 
-        if (hasDate && hasValidAmount) {
-          const rawDateToken = dateMatch ? dateMatch[0] : rowDateStr;
-          const inferredYear = inferYearForDate(rawDateToken, statementPeriod);
-          const validDate = normalizeDateUniversal(rawDateToken, inferredYear);
+      const dateMatch = rowDateStr.match(DATE_REGEX);
+      const hasDate = Boolean(dateMatch);
+      const debitParsed = parseCleanFinancialAmount(rowDebitStr);
+      const creditParsed = parseCleanFinancialAmount(rowCreditStr);
+      const amountParsed = parseCleanFinancialAmount(rowAmountStr);
+      const balanceParsed = parseCleanFinancialAmount(rowBalanceStr);
 
-          let amount = 0;
-          let txType: TransactionType = 'expense';
+      const hasValidAmount = debitParsed.amount > 0 || creditParsed.amount > 0 || amountParsed.amount > 0;
 
-          if (creditParsed.amount > 0) {
-            amount = creditParsed.amount;
+      if (hasDate && hasValidAmount) {
+        const rawDateToken = dateMatch ? dateMatch[0] : rowDateStr;
+        const inferredYear = inferYearForDate(rawDateToken, statementPeriod);
+        const validDate = normalizeDateUniversal(rawDateToken, inferredYear);
+
+        let amount = 0;
+        let txType: TransactionType = 'expense';
+
+        if (creditParsed.amount > 0) {
+          amount = creditParsed.amount;
+          txType = 'income';
+        } else if (debitParsed.amount > 0) {
+          amount = debitParsed.amount;
+          txType = 'expense';
+        } else if (amountParsed.amount > 0) {
+          amount = amountParsed.amount;
+          if (amountParsed.isCR) {
             txType = 'income';
-          } else if (debitParsed.amount > 0) {
-            amount = debitParsed.amount;
+          } else if (amountParsed.isDR) {
             txType = 'expense';
-          } else if (amountParsed.amount > 0) {
-            amount = amountParsed.amount;
-            if (amountParsed.isCR) {
+          } else if (matchedTemplate?.id === 'trust_bank_sg') {
+            txType = 'expense';
+          } else {
+            const combinedText = `${rowDescStr} ${rowRefStr}`.toLowerCase();
+            if (DEPOSIT_KEYWORDS.some((kw) => combinedText.includes(kw))) {
               txType = 'income';
-            } else if (amountParsed.isDR) {
-              txType = 'expense';
-            } else if (matchedTemplate?.id === 'trust_bank_sg') {
-              // Trust Bank convention: explicit '+' marks inflows; unsigned entries are always outflows
-              txType = 'expense';
             } else {
-              const combinedText = `${rowDescStr} ${rowRefStr}`.toLowerCase();
-              if (DEPOSIT_KEYWORDS.some((kw) => combinedText.includes(kw))) {
-                txType = 'income';
-              } else {
-                txType = 'expense';
-              }
+              txType = 'expense';
             }
           }
+        }
 
-          // MODULE E: SG multi-line narration title extractor
-          const rawNarration = rowDescStr || rowRefStr;
+        const rawNarration = rowDescStr || rowRefStr;
+        const isSgBank = matchedTemplate?.currency === 'SGD' || !matchedTemplate;
+        let title: string;
+        let fxNote = rowFcyStr ? `FX: ${rowFcyStr}` : '';
+        let txRef = '';
 
+        if (isSgBank && rawNarration && matchedTemplate?.id !== 'trust_bank_sg') {
+          const narrationLines = rawNarration
+            .split(/\s*\|\s*/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+          const extracted = extractSgNarrationTitle(narrationLines, txType);
+          title = extracted.rawTitle;
+          if (!fxNote) fxNote = extracted.note;
+          txRef = extracted.ref;
+        } else {
+          title = rawNarration;
+        }
+
+        const originalTitle = rawNarration;
+
+        title = matchedTemplate?.id === 'trust_bank_sg'
+          ? title.trim()
+          : smartCleanBankTitle(title);
+
+        if (matchedTemplate?.titleExtractors) {
+          title = cleanTransactionTitle(title, matchedTemplate.titleExtractors);
+        }
+
+        if (!title || title.length < 2) {
+          title = txType === 'income' ? `Inward Bank Transfer (${validDate})` : `Bank Payment (${validDate})`;
+        }
+
+        let category: CategoryKey = 'General';
+        if (txType === 'income') {
+          category = 'Salary';
+        } else {
+          category = detectCategoryFromTitle(title);
+        }
+
+        const runningBalance = balanceParsed.amount > 0 ? balanceParsed.amount : undefined;
+
+        const noteFragments = [`PDF e-Statement (${file.name})`, `Section: ${sectionName}`, `Original: ${originalTitle}`];
+        if (fxNote) noteFragments.push(fxNote);
+        if (txRef) noteFragments.push(`Ref: ${txRef}`);
+        const txNote = noteFragments.join('\n');
+
+        // Push exact 7-column raw row aligned to rawColumnLabels for user-assisted Column Mapper
+        extractedRawRows.push([
+          validDate,
+          rowRefStr || txRef,
+          rawNarration,
+          rowAmountStr,
+          rowDebitStr,
+          rowCreditStr,
+          rowBalanceStr
+        ]);
+
+        // Attach durable section metadata & permanent tags ("main-account" or "vault" + "vault-<name>")
+        const tags = buildSectionTags(sectionName, sectionRole);
+
+        parsedList.push({
+          id: `pdf-${Date.now()}-${parsedList.length}`,
+          date: validDate,
+          title,
+          description: originalTitle || undefined,
+          amount,
+          type: txType,
+          category,
+          isRecurring: false,
+          note: txNote,
+          source: file.name,
+          runningBalance,
+          tags,
+          bankSection: sectionName,
+          bankSectionRole: sectionRole,
+          vaultDirection: txType === 'income' ? 'in' : 'out'
+        });
+        return;
+      }
+
+      // Multi-line narration continuation (only append to last tx from the SAME section!)
+      if (!hasDate && rowDescStr && parsedList.length > 0 && debitParsed.amount === 0 && creditParsed.amount === 0 && amountParsed.amount === 0) {
+        const lastTx = parsedList[parsedList.length - 1];
+        if (lastTx.bankSection === sectionName && rowDescStr.length > 2 && !rowDescStr.toLowerCase().includes('page')) {
+          if (lastTx.description && !lastTx.description.includes(rowDescStr)) {
+            lastTx.description = `${lastTx.description} | ${rowDescStr}`;
+          } else if (!lastTx.description) {
+            lastTx.description = rowDescStr;
+          }
           const isSgBank = matchedTemplate?.currency === 'SGD' || !matchedTemplate;
-          let title: string;
-          let fxNote = rowFcyStr ? `FX: ${rowFcyStr}` : '';
-          let txRef = '';
-
-          if (isSgBank && rawNarration && matchedTemplate?.id !== 'trust_bank_sg') {
-            const narrationLines = rawNarration
+          if (isSgBank && matchedTemplate?.id !== 'trust_bank_sg' && lastTx.description) {
+            const accumulatedLines = lastTx.description
               .split(/\s*\|\s*/)
               .map((s) => s.trim())
               .filter(Boolean);
-            const extracted = extractSgNarrationTitle(narrationLines, txType);
-            title = extracted.rawTitle;
-            if (!fxNote) fxNote = extracted.note;
-            txRef = extracted.ref;
-          } else {
-            title = rawNarration;
-          }
-
-          const originalTitle = rawNarration;
-
-          title = matchedTemplate?.id === 'trust_bank_sg'
-            ? title.trim()
-            : smartCleanBankTitle(title);
-
-          if (matchedTemplate?.titleExtractors) {
-            title = cleanTransactionTitle(title, matchedTemplate.titleExtractors);
-          }
-
-          if (!title || title.length < 2) {
-            title = txType === 'income' ? `Inward Bank Transfer (${validDate})` : `Bank Payment (${validDate})`;
-          }
-
-          let category: CategoryKey = 'General';
-          if (txType === 'income') {
-            category = 'Salary';
-          } else {
-            category = detectCategoryFromTitle(title);
-          }
-
-          const runningBalance = balanceParsed.amount > 0 ? balanceParsed.amount : undefined;
-
-          const noteFragments = [`PDF e-Statement (${file.name})`, `Original: ${originalTitle}`];
-          if (fxNote) noteFragments.push(fxNote);
-          if (txRef) noteFragments.push(`Ref: ${txRef}`);
-          const txNote = noteFragments.join('\n');
-
-          // Push exact 7-column raw row aligned to rawColumnLabels for user-assisted Column Mapper
-          extractedRawRows.push([
-            validDate,
-            rowRefStr || txRef,
-            rawNarration,
-            rowAmountStr,
-            rowDebitStr,
-            rowCreditStr,
-            rowBalanceStr
-          ]);
-
-          parsedList.push({
-            id: `pdf-${Date.now()}-${parsedList.length}`,
-            date: validDate,
-            title,
-            description: originalTitle || undefined,
-            amount,
-            type: txType,
-            category,
-            isRecurring: false,
-            note: txNote,
-            source: file.name,
-            runningBalance
-          });
-          return;
-        }
-
-        // Multi-line narration continuation:
-        if (!hasDate && rowDescStr && parsedList.length > 0 && debitParsed.amount === 0 && creditParsed.amount === 0 && amountParsed.amount === 0) {
-          const lastTx = parsedList[parsedList.length - 1];
-          if (rowDescStr.length > 2 && !rowDescStr.toLowerCase().includes('page')) {
-            if (lastTx.description && !lastTx.description.includes(rowDescStr)) {
-              lastTx.description = `${lastTx.description} | ${rowDescStr}`;
-            } else if (!lastTx.description) {
-              lastTx.description = rowDescStr;
+            const extracted = extractSgNarrationTitle(accumulatedLines, lastTx.type);
+            const reClean = smartCleanBankTitle(extracted.rawTitle);
+            if (reClean && reClean.length >= 2) {
+              lastTx.title = reClean;
             }
-            const isSgBank = matchedTemplate?.currency === 'SGD' || !matchedTemplate;
-            if (isSgBank && matchedTemplate?.id !== 'trust_bank_sg' && lastTx.description) {
-              const accumulatedLines = lastTx.description
-                .split(/\s*\|\s*/)
-                .map((s) => s.trim())
-                .filter(Boolean);
-              const extracted = extractSgNarrationTitle(accumulatedLines, lastTx.type);
-              const reClean = smartCleanBankTitle(extracted.rawTitle);
-              if (reClean && reClean.length >= 2) {
-                lastTx.title = reClean;
-              }
-              if (extracted.note && !lastTx.note?.includes(extracted.note)) {
-                lastTx.note = `${lastTx.note}\n${extracted.note}`;
-              }
-              if (extracted.ref && !lastTx.note?.includes(extracted.ref)) {
-                lastTx.note = `${lastTx.note}\nRef: ${extracted.ref}`;
-              }
-            } else if (!lastTx.title.includes(rowDescStr)) {
-              lastTx.title = `${lastTx.title} ${rowDescStr}`.trim();
+            if (extracted.note && !lastTx.note?.includes(extracted.note)) {
+              lastTx.note = `${lastTx.note}\n${extracted.note}`;
             }
+            if (extracted.ref && !lastTx.note?.includes(extracted.ref)) {
+              lastTx.note = `${lastTx.note}\nRef: ${extracted.ref}`;
+            }
+          } else if (!lastTx.title.includes(rowDescStr)) {
+            lastTx.title = `${lastTx.title} ${rowDescStr}`.trim();
           }
-          return;
         }
-
-        // When table columns are detected, don't let unmatched table lines bleed into the loose fallback parser
         return;
       }
 
-      // 3. Fallback Heuristic Line Parser (ONLY for PDFs without any detectable table headers)
-      const fallbackDateMatch = fullLineText.match(FULL_DATE_REGEX);
-      if (!fallbackDateMatch) return;
+      return;
+    }
 
-      const amountsFound: { raw: string; amount: number; isCR: boolean; isDR: boolean; x: number }[] = [];
-      line.items.forEach((item) => {
-        const itemStr = item.str.trim();
-        const letterCount = (itemStr.match(/[a-zA-Z]/g) || []).length;
-        if (letterCount > 3 && !itemStr.toUpperCase().includes('(CR)') && !itemStr.toUpperCase().includes('(DR)')) {
-          return;
-        }
-        const parsed = parseCleanFinancialAmount(itemStr);
-        if (parsed.amount > 0) {
-          amountsFound.push({
-            raw: itemStr,
-            amount: parsed.amount,
-            isCR: parsed.isCR,
-            isDR: parsed.isDR,
-            x: item.x
-          });
-        }
-      });
+    // 3. Fallback Heuristic Line Parser (ONLY for PDFs without any detectable table headers)
+    const fallbackDateMatch = fullLineText.match(FULL_DATE_REGEX);
+    if (!fallbackDateMatch) return;
 
-      if (amountsFound.length === 0) return;
-
-      const inferredYear = inferYearForDate(fallbackDateMatch[0], statementPeriod);
-      const date = normalizeDateUniversal(fallbackDateMatch[0], inferredYear);
-
-      amountsFound.sort((a, b) => a.x - b.x);
-      let runningBalance: number | undefined;
-      let txAmountObj = amountsFound[0];
-
-      if (amountsFound.length >= 2) {
-        runningBalance = amountsFound[amountsFound.length - 1].amount;
-        txAmountObj = amountsFound[amountsFound.length - 2];
+    const amountsFound: { raw: string; amount: number; isCR: boolean; isDR: boolean; x: number }[] = [];
+    line.items.forEach((item) => {
+      const itemStr = item.str.trim();
+      const letterCount = (itemStr.match(/[a-zA-Z]/g) || []).length;
+      if (letterCount > 3 && !itemStr.toUpperCase().includes('(CR)') && !itemStr.toUpperCase().includes('(DR)')) {
+        return;
       }
-
-      const amount = txAmountObj.amount;
-      const lowerLineText = fullLineText.toLowerCase();
-
-      const hasDepositKeyword = DEPOSIT_KEYWORDS.some((kw) => lowerLineText.includes(kw));
-      const hasWithdrawalKeyword = WITHDRAWAL_KEYWORDS.some((kw) => lowerLineText.includes(kw));
-
-      let isIncome = false;
-      if (hasWithdrawalKeyword && !hasDepositKeyword) {
-        isIncome = false;
-      } else if (hasDepositKeyword && !hasWithdrawalKeyword) {
-        isIncome = true;
-      } else if (txAmountObj.isCR && !txAmountObj.isDR) {
-        isIncome = true;
-      } else if (txAmountObj.isDR) {
-        isIncome = false;
+      const parsed = parseCleanFinancialAmount(itemStr);
+      if (parsed.amount > 0) {
+        amountsFound.push({
+          raw: itemStr,
+          amount: parsed.amount,
+          isCR: parsed.isCR,
+          isDR: parsed.isDR,
+          x: item.x
+        });
       }
-
-      const txType: TransactionType = isIncome ? 'income' : 'expense';
-
-      let description = fullLineText.replace(fallbackDateMatch[0], '');
-      amountsFound.forEach((a) => {
-        description = description.replace(a.raw, '');
-      });
-
-      description = description
-        .replace(/SGD|USD|INR|EUR|GBP|JPY|AUD|CAD|MYR|CNY|₹|€|£|¥|\$|RM/gi, '')
-        .replace(/\((?:CR|DR|\+|-)\)/gi, '')
-        .replace(/\b(?:CR|DR)\b/gi, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-
-      const originalFallbackTitle = description;
-
-      if (matchedTemplate && matchedTemplate.titleExtractors) {
-        description = cleanTransactionTitle(description, matchedTemplate.titleExtractors);
-      }
-
-      if (!description || description.length < 1) {
-        description = isIncome ? `Inward Bank Transfer (${date})` : `Bank Payment (${date})`;
-      }
-
-      const category: CategoryKey = isIncome ? 'Salary' : detectCategoryFromTitle(description);
-
-      // Push 7-column aligned row matching rawColumnLabels:
-      // ['Date', 'Ref / Chq No', 'Description / Narration', 'Amount', 'Withdrawal (Debit)', 'Deposit (Credit)', 'Closing Balance']
-      extractedRawRows.push([
-        date,
-        '',
-        description,
-        txAmountObj.raw,
-        isIncome ? '' : String(amount),
-        isIncome ? String(amount) : '',
-        runningBalance ? String(runningBalance) : ''
-      ]);
-
-      parsedList.push({
-        id: `pdf-${Date.now()}-${parsedList.length}`,
-        date,
-        title: description,
-        amount,
-        type: txType,
-        category,
-        isRecurring: false,
-        note: `PDF e-Statement (${file.name})\nOriginal: ${originalFallbackTitle}`,
-        source: file.name,
-        runningBalance
-      });
     });
+
+    if (amountsFound.length === 0) return;
+
+    const inferredYear = inferYearForDate(fallbackDateMatch[0], statementPeriod);
+    const date = normalizeDateUniversal(fallbackDateMatch[0], inferredYear);
+
+    amountsFound.sort((a, b) => a.x - b.x);
+    let runningBalance: number | undefined;
+    let txAmountObj = amountsFound[0];
+
+    if (amountsFound.length >= 2) {
+      runningBalance = amountsFound[amountsFound.length - 1].amount;
+      txAmountObj = amountsFound[amountsFound.length - 2];
+    }
+
+    const amount = txAmountObj.amount;
+    const lowerLineText = fullLineText.toLowerCase();
+
+    const hasDepositKeyword = DEPOSIT_KEYWORDS.some((kw) => lowerLineText.includes(kw));
+    const hasWithdrawalKeyword = WITHDRAWAL_KEYWORDS.some((kw) => lowerLineText.includes(kw));
+
+    let isIncome = false;
+    if (hasWithdrawalKeyword && !hasDepositKeyword) {
+      isIncome = false;
+    } else if (hasDepositKeyword && !hasWithdrawalKeyword) {
+      isIncome = true;
+    } else if (txAmountObj.isCR && !txAmountObj.isDR) {
+      isIncome = true;
+    } else if (txAmountObj.isDR) {
+      isIncome = false;
+    }
+
+    const txType: TransactionType = isIncome ? 'income' : 'expense';
+
+    let description = fullLineText.replace(fallbackDateMatch[0], '');
+    amountsFound.forEach((a) => {
+      description = description.replace(a.raw, '');
+    });
+
+    description = description
+      .replace(/SGD|USD|INR|EUR|GBP|JPY|AUD|CAD|MYR|CNY|₹|€|£|¥|\$|RM/gi, '')
+      .replace(/\((?:CR|DR|\+|-)\)/gi, '')
+      .replace(/\b(?:CR|DR)\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const originalFallbackTitle = description;
+
+    if (matchedTemplate && matchedTemplate.titleExtractors) {
+      description = cleanTransactionTitle(description, matchedTemplate.titleExtractors);
+    }
+
+    if (!description || description.length < 1) {
+      description = isIncome ? `Inward Bank Transfer (${date})` : `Bank Payment (${date})`;
+    }
+
+    const category: CategoryKey = isIncome ? 'Salary' : detectCategoryFromTitle(description);
+
+    extractedRawRows.push([
+      date,
+      '',
+      description,
+      txAmountObj.raw,
+      isIncome ? '' : String(amount),
+      isIncome ? String(amount) : '',
+      runningBalance ? String(runningBalance) : ''
+    ]);
+
+    parsedList.push({
+      id: `pdf-${Date.now()}-${parsedList.length}`,
+      date,
+      title: description,
+      amount,
+      type: txType,
+      category,
+      isRecurring: false,
+      note: `PDF e-Statement (${file.name})\nOriginal: ${originalFallbackTitle}`,
+      source: file.name,
+      runningBalance,
+      tags: buildSectionTags(sectionName, sectionRole),
+      bankSection: sectionName,
+      bankSectionRole: sectionRole,
+      vaultDirection: isIncome ? 'in' : 'out'
+    });
+  };
+
+  // PASS 2: Process every table section across all pages strictly inside its vertical bounds
+  for (const pageData of pages) {
+    if (pageData.tables.length > 0) {
+      for (const table of pageData.tables) {
+        activeZones = table.zones;
+        activeSectionName = table.sectionName;
+        for (const line of pageData.lineMap) {
+          if (line.y >= table.headerY - 2) continue;
+          if (line.y <= table.endY) continue;
+          processLine(line, table.zones, table.sectionName);
+        }
+      }
+      continue;
+    }
+
+    // Never run loose fallback line parsing on cover/summary pages when the PDF has real tables elsewhere
+    if (hasAnyTableHeader && activeZones.length < 3) {
+      continue;
+    }
+
+    for (const line of pageData.lineMap) {
+      processLine(line, activeZones, activeSectionName);
+    }
   }
 
   if (parsedList.length === 0) {
@@ -720,20 +816,25 @@ export async function parseBankPDF(file: File): Promise<CSVParseResult> {
     );
   }
 
+  // Pair mirrored internal transfers between Main Account and Vault sections (e.g. Emergency Funds)
+  pairInternalVaultTransfers(parsedList);
+
+  // Build detected section summary for auto-vault mapping in Review Statement
+  const detectedSections = buildDetectedSections(parsedList, sectionBalances);
+
   // MODULE C: Mathematical Self-Healing Reconciler
-  // Corrects income/expense misclassifications using the running balance equation,
-  // then flags any remaining genuine discrepancies.
   const {
     transactions: healedList,
     reconciliation,
     balanceDiscrepancyCount
   } = healAndReconcileTransactions(parsedList, openingBalance);
 
-  // Compute unrecognizedCount AFTER healing (type may have changed from income→expense)
+  // Compute unrecognizedCount AFTER healing
   const unrecognizedCount = countUnrecognizedTransactions(healedList);
 
-  // Calculate final totals (post-healing, so income/expense totals are correct)
+  // Calculate final external totals (excluding internal vault transfers so nothing double-counts!)
   healedList.forEach((t) => {
+    if (t.isInternalTransfer || t.type === 'savings') return;
     if (t.type === 'income') totalIncome += t.amount;
     else totalExpense += t.amount;
   });
@@ -747,6 +848,7 @@ export async function parseBankPDF(file: File): Promise<CSVParseResult> {
     rawColumns: rawColumnLabels,
     rawRows: extractedRawRows,
     balanceDiscrepancyCount,
-    reconciliation
+    reconciliation,
+    detectedSections
   };
 }

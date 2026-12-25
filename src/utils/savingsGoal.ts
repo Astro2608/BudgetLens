@@ -2,6 +2,8 @@ import type { Transaction } from '../types/finance';
 import type { SubAccountVault } from '../types/account';
 
 export function vaultCredit(row: Transaction) {
+  if (row.vaultDirection === 'in') return true;
+  if (row.vaultDirection === 'out') return false;
   return row.type === 'income' || row.type === 'savings' || row.category === 'Savings';
 }
 

@@ -9,6 +9,14 @@ export function ledgerTotals(transactions: Transaction[], initialBalance: number
 
   transactions.forEach((tx) => {
     const amt = Math.abs(Number(tx.amount)) || 0;
+    // Internal transfers between a bank's Main Account and its own Vault/Pot must never
+    // inflate Income/Expenses or double-count across mirrored statement legs.
+    if (tx.isInternalTransfer) {
+      if (tx.bankSectionRole === 'vault') {
+        totalSavings += tx.vaultDirection === 'out' ? -amt : amt;
+      }
+      return;
+    }
     if (tx.type === 'income') {
       totalIncome += amt;
     } else if (tx.type === 'savings') {
@@ -159,6 +167,7 @@ export function generateChartBuckets(
 
   const byYear = new Map(buckets.map(bucket => [bucket.label, bucket]));
   for (const row of transactions) {
+    if (row.isInternalTransfer) continue;
     const incoming = row.type === 'income';
     if (!incoming && (row.type !== 'expense' || row.category === 'Savings')) continue;
     const bucket = timeframe === 'ALL' ? byYear.get(row.date.slice(0, 4))

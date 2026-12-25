@@ -11,6 +11,7 @@ import { useAccounts } from '../context/AccountContext';
 import { detectRecurringTransactions } from '../utils/recurringDetector';
 import { ColumnMapperModal } from './ColumnMapperModal';
 import { parseCleanFinancialAmount, normalizeDateUniversal } from '../utils/bankTemplates';
+import { suggestVaultIcon } from '../utils/bankVaultUtils';
 import { UploadCloud, X, AlertCircle, ShieldCheck } from 'lucide-react';
 import './import.css';
 
@@ -29,8 +30,11 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
   onUpdateCategoryConfigs,
   onClose
 }) => {
-  const { activeAccount } = useAccounts();
+  const { activeAccount, subAccounts, createSubAccount, updateSubAccount } = useAccounts();
   const { formatCurrency } = useCurrency();
+  const [vaultPlan, setVaultPlan] = useState<
+    Record<string, { action: 'create' | 'map' | 'tag-only' | 'skip'; targetVaultId?: string }>
+  >({});
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
@@ -108,6 +112,22 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
 
       setParseResult(result);
       setModalTransactions(detected);
+      // Auto-initialize mapping plan for any detected secondary bank vaults (e.g. "Emergency Funds")
+      const accountVaults = subAccounts.filter((sv) => sv.parentAccountId === activeAccount.id);
+      const nextPlan: Record<string, { action: 'create' | 'map' | 'tag-only' | 'skip'; targetVaultId?: string }> = {};
+      (result.detectedSections || [])
+        .filter((sec) => sec.role === 'vault')
+        .forEach((sec) => {
+          const matched = accountVaults.find(
+            (sv) =>
+              sv.name.trim().toLowerCase() === sec.name.trim().toLowerCase() ||
+              (sv.linkRule.linkedTags || []).includes(sec.slug)
+          );
+          nextPlan[sec.name] = matched
+            ? { action: 'map', targetVaultId: matched.id }
+            : { action: 'create' };
+        });
+      setVaultPlan(nextPlan);
       setBeforeChange(null);
       const { flagged } = reviewBatch(detected, existingTransactions, activeConfigs);
       setFilterType(flagged.size && flagged.size < detected.length ? 'review' : 'all');
@@ -169,6 +189,22 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
       const detected = detectRecurringTransactions(result.transactions, existingTransactions);
       setParseResult(result);
       setModalTransactions(detected);
+      // Auto-initialize mapping plan for any detected secondary bank vaults (e.g. "Emergency Funds")
+      const accountVaults = subAccounts.filter((sv) => sv.parentAccountId === activeAccount.id);
+      const nextPlan: Record<string, { action: 'create' | 'map' | 'tag-only' | 'skip'; targetVaultId?: string }> = {};
+      (result.detectedSections || [])
+        .filter((sec) => sec.role === 'vault')
+        .forEach((sec) => {
+          const matched = accountVaults.find(
+            (sv) =>
+              sv.name.trim().toLowerCase() === sec.name.trim().toLowerCase() ||
+              (sv.linkRule.linkedTags || []).includes(sec.slug)
+          );
+          nextPlan[sec.name] = matched
+            ? { action: 'map', targetVaultId: matched.id }
+            : { action: 'create' };
+        });
+      setVaultPlan(nextPlan);
       setBeforeChange(null);
       const { flagged } = reviewBatch(detected, existingTransactions, activeConfigs);
       setFilterType(flagged.size && flagged.size < detected.length ? 'review' : 'all');
@@ -360,21 +396,37 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
     setConfirmRisk(false);
   };
 
-  const computedTotalIncome = modalTransactions
-    .filter((t) => t.type === 'income')
+  const skippedVaultNames = useMemo(() => {
+    return new Set(
+      Object.entries(vaultPlan)
+        .filter(([, cfg]) => cfg.action === 'skip')
+        .map(([name]) => name)
+    );
+  }, [vaultPlan]);
+
+  const activeModalTransactions = useMemo(
+    () =>
+      skippedVaultNames.size > 0
+        ? modalTransactions.filter((t) => !(t.bankSection && skippedVaultNames.has(t.bankSection)))
+        : modalTransactions,
+    [modalTransactions, skippedVaultNames]
+  );
+
+  const computedTotalIncome = activeModalTransactions
+    .filter((t) => t.type === 'income' && !t.isInternalTransfer)
     .reduce((sum, t) => sum + t.amount, 0);
 
-  const computedTotalExpense = modalTransactions
-    .filter((t) => t.type === 'expense' && t.category !== 'Savings')
+  const computedTotalExpense = activeModalTransactions
+    .filter((t) => t.type === 'expense' && t.category !== 'Savings' && !t.isInternalTransfer)
     .reduce((sum, t) => sum + t.amount, 0);
 
   const netCashflow = computedTotalIncome - computedTotalExpense;
 
-  const incomeCount = modalTransactions.filter((t) => t.type === 'income').length;
-  const expenseCount = modalTransactions.filter(t => t.type === 'expense' && t.category !== 'Savings').length;
-  const savingCount = modalTransactions.length - incomeCount - expenseCount;
-  const recurringCount = modalTransactions.filter((t) => t.isRecurring).length;
-  const discrepancyCount = modalTransactions.filter((t) => t.balanceMismatch).length;
+  const incomeCount = activeModalTransactions.filter((t) => t.type === 'income' && !t.isInternalTransfer).length;
+  const expenseCount = activeModalTransactions.filter((t) => t.type === 'expense' && t.category !== 'Savings' && !t.isInternalTransfer).length;
+  const savingCount = activeModalTransactions.length - incomeCount - expenseCount;
+  const recurringCount = activeModalTransactions.filter((t) => t.isRecurring).length;
+  const discrepancyCount = activeModalTransactions.filter((t) => t.balanceMismatch).length;
 
   const reviewCount = flagged.size;
   useEffect(() => {
@@ -389,23 +441,62 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
     }
   }, [filterType, reviewCount, duplicateCount]);
 
-  const filteredModalTransactions = modalTransactions.filter((t) => {
+  const filteredModalTransactions = activeModalTransactions.filter((t) => {
     if (filterType === 'review') return flagged.has(t.id);
-    if (filterType === 'income') return t.type === 'income';
-    if (filterType === 'expense') return t.type === 'expense' && t.category !== 'Savings';
-    if (filterType === 'savings') return t.type === 'savings' || (t.type === 'expense' && t.category === 'Savings');
+    if (filterType === 'income') return t.type === 'income' && !t.isInternalTransfer;
+    if (filterType === 'expense') return t.type === 'expense' && t.category !== 'Savings' && !t.isInternalTransfer;
+    if (filterType === 'savings') return t.type === 'savings' || (t.type === 'expense' && t.category === 'Savings') || Boolean(t.isInternalTransfer);
     if (filterType === 'recurring') return Boolean(t.isRecurring);
     if (filterType === 'duplicate') return duplicateIds.has(t.id);
     return true;
   });
 
-  // Direct Finalization into ledger
-  const executeFinalImport = () => {
+  // Direct Finalization into ledger (auto-creates/maps BudgetLens Savings Vaults per vaultPlan)
+  const executeFinalImport = async () => {
     if (parseResult && modalTransactions.length > 0) {
+      const vaultSections = (parseResult.detectedSections || []).filter((s) => s.role === 'vault');
+      for (const sec of vaultSections) {
+        const plan = vaultPlan[sec.name];
+        if (!plan || plan.action === 'skip' || plan.action === 'tag-only') continue;
+        if (plan.action === 'create') {
+          await createSubAccount(activeAccount.id, {
+            name: sec.name,
+            description: `Auto-created from ${parseResult.fileName} (#${sec.slug})`,
+            icon: suggestVaultIcon(sec.name),
+            color: '#0d9488',
+            linkRule: {
+              linkedTags: [sec.slug],
+              matchType: 'any',
+            },
+          });
+        } else if (plan.action === 'map' && plan.targetVaultId) {
+          const target = subAccounts.find((sv) => sv.id === plan.targetVaultId);
+          if (target) {
+            const existingTags = target.linkRule.linkedTags || [];
+            if (!existingTags.includes(sec.slug)) {
+              await updateSubAccount(target.id, {
+                linkRule: {
+                  ...target.linkRule,
+                  linkedTags: [...existingTags, sec.slug],
+                },
+              });
+            }
+          }
+        }
+      }
+
+      const finalRows =
+        skippedVaultNames.size > 0
+          ? modalTransactions.filter((t) => !(t.bankSection && skippedVaultNames.has(t.bankSection)))
+          : modalTransactions;
+
       if (activeConfigs !== categoryConfigs) onUpdateCategoryConfigs?.(activeConfigs);
-      onImportTransactions(modalTransactions);
+      if (finalRows.length > 0) {
+        onImportTransactions(finalRows);
+      }
       setParseResult(null);
       setModalTransactions([]);
+      setVaultPlan({});
       setConfirmRisk(false);
       setDetails(false);
     }
@@ -422,13 +513,14 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
   const backToSource = () => {
     setParseResult(null);
     setModalTransactions([]);
+    setVaultPlan({});
     setLocalCatConfigs(categoryConfigs);
     setCorrections(new Set());
     setIsColumnMapperOpen(false);
   };
 
   const filters = [
-    ['all', 'All', modalTransactions.length],
+    ['all', 'All', activeModalTransactions.length],
     ['review', 'Check', reviewCount],
     ['income', 'Money in', incomeCount],
     ['expense', 'Money out', expenseCount],
@@ -514,6 +606,107 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
               <div>Money out<strong>{formatCurrency(computedTotalExpense)}</strong></div>
               <div>Net change<strong>{formatCurrency(netCashflow, true)}</strong></div>
             </div>
+            {(parseResult.detectedSections || []).some((s) => s.role === 'vault') && (
+              <div
+                style={{
+                  margin: '0 1.5rem 0.5rem',
+                  padding: '0.75rem 1rem',
+                  borderRadius: '10px',
+                  backgroundColor: 'rgba(13, 148, 136, 0.08)',
+                  border: '1px solid rgba(13, 148, 136, 0.28)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.55rem',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '11.5px', fontWeight: 800, color: 'var(--color-primary)', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                    <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>savings</span>
+                    Secondary bank vault detected — internal transfers excluded from Income/Expense totals
+                  </span>
+                  <span style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>
+                    Tags (#main-account, #vault) stay attached for split/merge anytime
+                  </span>
+                </div>
+                {(parseResult.detectedSections || [])
+                  .filter((sec) => sec.role === 'vault')
+                  .map((sec) => {
+                    const plan = vaultPlan[sec.name] || { action: 'create' };
+                    const accountVaults = subAccounts.filter((sv) => sv.parentAccountId === activeAccount.id);
+                    const selectVal =
+                      plan.action === 'map' && plan.targetVaultId ? `map:${plan.targetVaultId}` : plan.action;
+
+                    return (
+                      <div
+                        key={sec.name}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '0.75rem',
+                          flexWrap: 'wrap',
+                          padding: '0.5rem 0.75rem',
+                          borderRadius: '8px',
+                          backgroundColor: 'var(--bg-card)',
+                          border: '1px solid var(--border-subtle)',
+                        }}
+                      >
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                            <strong style={{ fontSize: '12.5px', color: 'var(--text-main)' }}>{sec.name}</strong>
+                            <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--color-primary)', backgroundColor: 'var(--color-primary-light)', border: '1px solid var(--color-primary-border)', padding: '1px 6px', borderRadius: '99px' }}>
+                              #{sec.slug}
+                            </span>
+                          </div>
+                          <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                            {sec.transactionCount} row{sec.transactionCount === 1 ? '' : 's'}
+                            {sec.internalTransferCount > 0 ? ` (${sec.internalTransferCount} internal transfer${sec.internalTransferCount === 1 ? '' : 's'})` : ''}
+                            {sec.closingBalance !== undefined ? ` · Closing ${formatCurrency(sec.closingBalance)}` : ''}
+                          </span>
+                        </div>
+                        <select
+                          aria-label={`Action for bank vault ${sec.name}`}
+                          value={selectVal}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val.startsWith('map:')) {
+                              setVaultPlan((prev) => ({
+                                ...prev,
+                                [sec.name]: { action: 'map', targetVaultId: val.slice(4) },
+                              }));
+                            } else {
+                              setVaultPlan((prev) => ({
+                                ...prev,
+                                [sec.name]: { action: val as 'create' | 'tag-only' | 'skip' },
+                              }));
+                            }
+                          }}
+                          style={{
+                            padding: '5px 10px',
+                            borderRadius: '7px',
+                            border: '1px solid var(--border-subtle)',
+                            backgroundColor: 'var(--bg-input)',
+                            color: 'var(--text-main)',
+                            fontSize: '11.5px',
+                            fontWeight: 700,
+                            fontFamily: 'inherit',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <option value="create">Auto-create Vault &ldquo;{sec.name}&rdquo;</option>
+                          {accountVaults.map((sv) => (
+                            <option key={sv.id} value={`map:${sv.id}`}>
+                              Map to Vault: {sv.name}
+                            </option>
+                          ))}
+                          <option value="tag-only">Keep tagged rows only (#vault)</option>
+                          <option value="skip">Skip vault rows on import</option>
+                        </select>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
             <div className="choice-row import-filters">
               {filters.map(([key, label, count]) => (count > 0 || key === 'all') &&
                 <button key={key} aria-pressed={filterType === key} onClick={() => setFilterType(key)}>
@@ -682,6 +875,30 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                                 >
                                   {tx.title}
                                 </span>
+                                {tx.bankSection && (parseResult.detectedSections?.length || 0) > 1 && (
+                                  <span
+                                    style={{
+                                      fontSize: '9.5px',
+                                      fontWeight: 700,
+                                      padding: '1px 5px',
+                                      borderRadius: '4px',
+                                      whiteSpace: 'nowrap',
+                                      flexShrink: 0,
+                                      backgroundColor:
+                                        tx.bankSectionRole === 'vault'
+                                          ? 'rgba(13, 148, 136, 0.14)'
+                                          : 'var(--bg-canvas-subtle)',
+                                      color:
+                                        tx.bankSectionRole === 'vault'
+                                          ? 'var(--color-primary)'
+                                          : 'var(--text-subtle)',
+                                      border: `1px solid ${tx.bankSectionRole === 'vault' ? 'rgba(13, 148, 136, 0.3)' : 'var(--border-subtle)'}`,
+                                    }}
+                                    title={tx.isInternalTransfer ? 'Internal transfer between bank sections (excluded from Income/Expense totals)' : `Origin: ${tx.bankSection}`}
+                                  >
+                                    {tx.bankSectionRole === 'vault' ? `Vault: ${tx.bankSection}` : tx.bankSection}
+                                  </span>
+                                )}
                                 <span
                                   className="material-symbols-outlined"
                                   onClick={(e) => {
@@ -1061,7 +1278,7 @@ export const CSVImportZone: React.FC<CSVImportZoneProps> = ({
                 'Possible duplicates or balance mismatches remain. Import these entries anyway?' :
                 'Showing ' + filteredModalTransactions.length + ' of ' + modalTransactions.length + '. Filters only change this view.'}</p>
               <button className="import-primary" disabled={!modalTransactions.length} onClick={handleConfirmImport}>
-                {confirmRisk ? 'Import anyway' : 'Import all ' + modalTransactions.length + (modalTransactions.length === 1 ? ' entry' : ' entries')}
+                {confirmRisk ? 'Import anyway' : 'Import all ' + activeModalTransactions.length + (activeModalTransactions.length === 1 ? ' entry' : ' entries')}
               </button>
             </footer>
           </div>

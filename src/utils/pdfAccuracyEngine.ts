@@ -195,10 +195,12 @@ export function extractOpeningBalanceFromLine(
   if (!isBalanceLine) return undefined;
 
   // Walk tokens right-to-left to find the rightmost valid currency value
-  // (the balance is always the last numeric column on the row)
+  // (handles 0.00 explicitly so "13 Oct Previous balance 0.00" never falls back to day "13"!)
   for (let i = lineTokenStrings.length - 1; i >= 0; i--) {
-    const parsed = parseCleanFinancialAmount(lineTokenStrings[i]);
-    if (parsed.amount > 0) {
+    const tok = lineTokenStrings[i].trim();
+    if (!/\d/.test(tok)) continue;
+    const parsed = parseCleanFinancialAmount(tok);
+    if (/\d+\.\d{2}/.test(tok) || parsed.amount > 0) {
       return parsed.amount;
     }
   }
