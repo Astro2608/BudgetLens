@@ -28,7 +28,7 @@ export function ResetConfirmModal({ onClose, onExport, onConfirmReset, transacti
     <div className="guide-content">
       <h2 id="reset-title">Reset {activeAccount.name}?</h2>
       <output>{transactionsCount} transactions · Balance {formatCurrency(totalBalance)}</output>
-      <p>This clears the ledger, opening balance, loans and account history, and resets category settings. Other accounts stay intact.</p>
+      <p>This clears the ledger, opening balance, loans and account history, and resets category settings. Saved health reports that include this account are removed. Other ledgers stay intact.</p>
       <p>Save a copy first. Only JSON can restore the transactions and opening balance. These downloads exclude loans, history and category settings.</p>
       <div className="choice-row">
         {(['json','csv','md'] as const).map(format =>

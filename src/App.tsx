@@ -1,3 +1,4 @@
+import { withoutMonth } from './utils/transactionFilters';
 import { QuickAddOutflows } from './components/QuickAddOutflows';
 import { downloadLedgerBackup } from './utils/accountBackup';
 import { LedgerRecovery } from './components/LedgerRecovery';
@@ -57,6 +58,11 @@ import { useAccountBalances } from './context/useAccountBalances';
 import type { Destination } from './components/AccountSwitcher';
 import { DEFAULT_VAULT_ID } from './types/account';
 import { upgradeExistingTransactionsWithRecurring } from './utils/recurringDetector';
+
+import { clearAccountReports } from './health/history';
+import { categoryLabels } from './health/ledger';
+
+const FinancialHealth = React.lazy(() => import('./health/FinancialHealth').then(module => ({default:module.FinancialHealth})));
 
 const WELCOME_KEY = 'budgetlens_welcome_done';
 
@@ -310,7 +316,14 @@ function AppContent({ initial, switchTo }: WorkspaceProps) {
     changeEntry([tx, ...transactions], 'Added', tx);
   };
 
-  const [lastImport, setLastImport] = useState<{ before: Transaction[]; after: Transaction[] } | null>(null);
+  const [lastImport, setLastImport] = useState<{ before: Transaction[]; after: Transaction[]; removedMonth?:string } | null>(null);
+  const deleteMonth = (month:string) => {
+    const after = withoutMonth(transactions,month);
+    const count = transactions.length-after.length;
+    if (!count || !window.confirm(`Delete all ${count} entries for ${month} in ${activeAccount.name}? This includes income, expenses, savings and manual entries on every page. You can undo before the next ledger change or refresh.`)) return;
+    setLastImport({before:transactions,after,removedMonth:month});
+    setTransactions(after);
+  };
   const handleImportTransactions = (importedTxs: Transaction[]) => {
     const after = upgradeExistingTransactionsWithRecurring([...importedTxs, ...transactions]);
     setLastImport({ before: transactions, after });
@@ -436,6 +449,8 @@ function AppContent({ initial, switchTo }: WorkspaceProps) {
 
   const [presetVersion, resetPresets] = useState(0);
   const resetLedger = () => {
+    try { clearAccountReports(activeAccount.id); }
+    catch { alert('Could not clear saved reports. Check browser storage before resetting.'); return; }
     resetPresets(n => n + 1);
     setUndoEntry(undefined);
     setLastImport(null);
@@ -568,9 +583,9 @@ function AppContent({ initial, switchTo }: WorkspaceProps) {
         {/* Workspace Content */}
         <main className="workspace-content">
           {lastImport?.after === transactions && <div className="undo-import" role="status">
-            Imported {lastImport.after.length - lastImport.before.length} entries
-            <button onClick={() => { setTransactions(lastImport.before); setLastImport(null); }}>Undo import</button>
-            <button aria-label="Dismiss import notice" onClick={() => setLastImport(null)}>×</button>
+            {lastImport.removedMonth ? `Deleted ${lastImport.before.length-lastImport.after.length} entries for ${lastImport.removedMonth}` : `Imported ${lastImport.after.length-lastImport.before.length} entries`}
+            <button onClick={() => { setTransactions(lastImport.before); setLastImport(null); }}>{lastImport.removedMonth?'Undo deletion':'Undo import'}</button>
+            <button aria-label="Dismiss notice" onClick={() => setLastImport(null)}>×</button>
           </div>}
           {/* ── Account History View ── */}
           {activePage === 'history' ? (
@@ -590,6 +605,13 @@ function AppContent({ initial, switchTo }: WorkspaceProps) {
               onEdit={() => setVaultEditor({ accountId: activeAccount.id, action: 'edit', vault: activeSubAccount })}
               onAddTransaction={handleAddTransaction}
             />
+          ) : section === 'health' ? (
+            <React.Suspense fallback={<p role="status">Opening financial health…</p>}>
+              <FinancialHealth saved={saveState === 'saved'} active={{
+                id:activeAccount.id, currency:activeAccount.currency, name:activeAccount.name,
+                rows:transactions, opening:initialBalance, loans, labels:categoryLabels(categoryConfigs)
+              }}/>
+            </React.Suspense>
           ) : (
             <>
 
@@ -624,6 +646,7 @@ function AppContent({ initial, switchTo }: WorkspaceProps) {
               <QuickEntryBar transactions={transactions} summary={summary} onAddTransaction={handleAddTransaction} categoryConfigs={categoryConfigs}/>}
             {section === 'ledger' && <div id="ledger" className="tour-ledger">
               <TransactionLedger
+                onDeleteMonth={deleteMonth}
                 transactions={transactions}
                 categoryConfigs={categoryConfigs}
                 onEditTransaction={(tx) => setEditingTransaction(tx)}
@@ -632,6 +655,8 @@ function AppContent({ initial, switchTo }: WorkspaceProps) {
             </div>}
             {(section === 'cashflow') && <div id="cashflow" className="tour-chart">
               <CashflowChart
+                onEdit={setEditingTransaction}
+                onDelete={handleDeleteTransaction}
                 transactions={transactions}
                 categoryConfigs={categoryConfigs}
               />

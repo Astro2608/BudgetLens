@@ -44,6 +44,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             ['breakdown','donut_large','Categories'],
             ['debt','account_balance','Loans'],
             ['runway-section','flight_takeoff','Runway planner'],
+            ['health','radar','Financial health'],
           ].map(([id,icon,label]) => (
             <button type="button" className={activePage === 'dashboard' && section === id ? 'nav-item active' : 'nav-item'} key={id} onClick={() => navigate(id)}>
               <span className="material-symbols-outlined">{icon}</span>{label}

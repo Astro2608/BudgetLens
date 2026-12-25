@@ -156,7 +156,32 @@ Use **Settings → Account balance** to change the selected account’s opening 
 
 ---
 
-## 10. Security and Resetting Workspace
+## 10. Financial health
 
-- **Data Privacy**: All data is stored locally in your browser storage (IndexedDB). No data is sent to external servers.
-- **Workspace Reset**: If you want to start fresh, click the **Reset** button in the top right corner. You will be prompted to download a backup file before clearing the workspace.
+Choose **Financial health** in the sidebar, then **Know my financial health**. Answer five questions. The account in the header is included. You can add other personal accounts in the same currency.
+
+1. Pick completed months with full statements. The report uses the closing balance at the end of the last month you select.
+2. Check the spending groups. Mark bills you must keep paying as **Needs**. Review possible transfers and skip both sides of any money you moved between accounts.
+3. Enter the money available for emergencies. Enter any other cash you must keep aside separately. A vault can overlap another vault, so count each amount once.
+4. Choose **Generate report**. Select any label on the chart to see the figures behind it. Use the slider to try a different amount without changing your accounts.
+
+The chart has no overall grade. It shows progress toward your emergency goal, your lowest income compared with your highest, the share of income left after loans, the share of months you covered spending, the share of income left for extra spending and how often you saved within your income.
+
+For regular pay the plan uses average monthly income. For variable income it uses the lowest month. If you have no income now, the plan uses zero. The estimate subtracts basic costs, loan payments, other spending and recorded savings. It cannot predict new bills. Review any commitments that have changed since the report period.
+
+### Sources and privacy
+
+Singapore reports compare matching purchases in consecutive months with [Singapore Department of Statistics price data](https://data.gov.sg/datasets?resultId=d_bdaff844e3ef89d39fceb962ff8f0791). If those data are unavailable, or for another listed country, the report checks [World Bank annual price changes](https://data.worldbank.org/indicator/FP.CPI.TOTL.ZG). The publication period may be older than your statements. A change in spending can also reflect a change in what you bought.
+
+The app requests public tables only when you generate a report. Providers can see your internet address and which table was requested. Transactions, category names, amounts and answers stay on your device. On supported browsers you can ask an already installed local model to suggest matches for unclear category names. Check every suggestion before generating the report.
+
+The latest report for each account stays in this tab until you replace it or close the tab. Choose **Save on device** to keep a copy beyond this session. Anyone using this browser profile can view saved reports. Resetting or deleting an account removes reports that include it. Generate a new report after correcting transactions to see the updated figures.
+
+### Correcting an import
+
+In **Transactions**, choose a month or an inclusive date range and sort by date. To remove a whole month, clear search, tag and type filters, select the month and check the count on **Delete month**. This includes manual entries and all pages in the active account. Choose **Undo deletion** before another ledger change or refresh to restore them. For individual corrections, select a bar in **Cash flow**, then a category under **Money in** or **Money out**. Choose **Edit** or **Delete** beside an entry.
+
+## 11. Security and Resetting Workspace
+
+- **Data Privacy**: Ledgers are stored in IndexedDB. Saved financial reports use local storage in this browser.
+- **Workspace Reset**: If you want to start fresh, open **Settings → Account balance → Reset account**. You will be prompted to download a backup file before clearing the workspace.

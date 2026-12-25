@@ -437,7 +437,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   <div>
                     <div style={{ fontSize: '12px', fontWeight: 700, color: '#ef4444' }}>Danger Zone</div>
                     <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                      Delete this account, its vaults and all its records
+                      Delete this account, its vaults, records and any saved health reports that include it
                     </div>
                   </div>
                   {!isDeleting ? (

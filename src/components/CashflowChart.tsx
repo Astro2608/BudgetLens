@@ -6,6 +6,7 @@ import { DEFAULT_CATEGORY_CONFIGS } from '../config/categoryConfig';
 import { useCurrency } from '../context/CurrencyContext';
 import { SectionInfoButton } from './SectionInfoButton';
 import './cashflow.css';
+import { flowRows } from '../utils/transactionFilters';
 
 const periods = { '1M': '30 days', '3M': '13 weeks', '1Y': '12 months', ALL: 'All time' };
 const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
@@ -14,11 +15,14 @@ const range = (a: string, b: string) => a === b ? date.format(Date.parse(a))
 const compact = new Intl.NumberFormat('en', {notation: 'compact', maximumSignificantDigits: 3});
 
 interface Props {
+  onEdit:(tx:Transaction)=>void;
+  onDelete:(id:string)=>void;
   transactions: Transaction[];
   categoryConfigs?: Record<string, CategoryConfig>;
 }
 
-export function CashflowChart({ transactions, categoryConfigs = DEFAULT_CATEGORY_CONFIGS }: Props) {
+export function CashflowChart({ transactions, categoryConfigs = DEFAULT_CATEGORY_CONFIGS,onEdit,onDelete }: Props) {
+  const [direction,setDirection] = useState<'income'|'expense'>();
   const { formatCurrency: money } = useCurrency();
   const [period, setPeriod] = useState<TimeframeFilter>('1Y');
   const [selected, select] = useState<string>();
@@ -31,6 +35,7 @@ export function CashflowChart({ transactions, categoryConfigs = DEFAULT_CATEGORY
     if (plot) plot.scrollLeft = plot.scrollWidth;
   }, [period, bins.length]);
   const active = bins.find(b => b.startDate === selected);
+  const entries = useMemo(()=>active ? flowRows(transactions,active,highlight,direction) : [],[active,transactions,highlight,direction]);
   const categories = new Map<string, string>();
   let incoming = 0, outgoing = 0, max = 0;
   for (const b of bins) {
@@ -50,10 +55,12 @@ export function CashflowChart({ transactions, categoryConfigs = DEFAULT_CATEGORY
           style={{flex: p.amount / total, backgroundColor: p.color, opacity: highlight && highlight !== p.category ? .22 : 1}} />)}
       </span>
     </span>;
-  const breakdown = (title: string, total: number, parts: CategoryAmount[]) =>
+  const breakdown = (title: string, total: number, parts: CategoryAmount[],kind:'income'|'expense') =>
     <div>
       <strong>{title}<span>{money(total)}</span></strong>
-      {parts.map(p => <div key={p.category}><span><i style={{backgroundColor:p.color}}/>{label(p.category)}</span>{money(p.amount)}</div>)}
+      {parts.map(p => <button key={p.category} aria-pressed={highlight===p.category && (!direction || direction===kind)}
+        onClick={()=>{setHighlight(highlight===p.category && direction===kind?undefined:p.category);setDirection(kind);}}>
+        <span><i style={{backgroundColor:p.color}}/>{label(p.category)}</span>{money(p.amount)}</button>)}
     </div>;
 
   return <section className="flow-panel" id="analytics-section" aria-label="Cash flow"
@@ -98,7 +105,7 @@ export function CashflowChart({ transactions, categoryConfigs = DEFAULT_CATEGORY
       </div>
       <div className="flow-legend" role="group" aria-label="Highlight a category">
         {Array.from(categories, ([key, color]) =>
-          <button key={key} aria-pressed={highlight === key} onClick={() => setHighlight(highlight === key ? undefined : key)}>
+          <button key={key} aria-pressed={highlight === key} onClick={() => {setDirection(undefined);setHighlight(highlight === key ? undefined : key);}}>
             <i style={{backgroundColor:color}}/>{label(key)}
           </button>)}
       </div>
@@ -108,10 +115,26 @@ export function CashflowChart({ transactions, categoryConfigs = DEFAULT_CATEGORY
             <span>Net {money(Math.round((active.totalInflow - active.totalOutflow) * 100) / 100, true)}</span>
             <button aria-label="Close breakdown" onClick={() => select(undefined)}><X size={17}/></button>
           </header>
-          {breakdown('Money in', active.totalInflow, active.inflowCategories)}
-          {breakdown('Money out', active.totalOutflow, active.outflowCategories)}
+          {breakdown('Money in', active.totalInflow, active.inflowCategories,'income')}
+          {breakdown('Money out', active.totalOutflow, active.outflowCategories,'expense')}
         </div> : <p>Select a bar for amounts or a category to highlight it. Savings transfers are excluded.</p>}
       </div>
+      {active && <section className="flow-entries">
+        <header><h3>{highlight ? label(highlight) : 'All transactions'} · {entries.length}</h3>
+          {highlight ? <button onClick={()=>setHighlight(undefined)}>Show all</button> : <span>Select a category above to filter.</span>}
+        </header>
+        {!entries.length && <p>No matching transactions in this period.</p>}
+        <div className="flow-list">
+          {entries.map(t=><div key={t.id}>
+            <div><strong>{t.title}</strong><small>{date.format(Date.parse(t.date))} · {label(t.category)}</small></div>
+            <b>{money((t.type==='income'?1:-1)*Math.abs(t.amount),true)}</b>
+            <button aria-label={'Edit '+t.title} onClick={()=>onEdit(t)}>Edit</button>
+            <button className="ledger-remove" aria-label={'Delete '+t.title} onClick={()=>{
+              if(window.confirm(`Delete ${t.title} for ${money(Math.abs(t.amount))} on ${t.date}?`)) onDelete(t.id);
+            }}>Delete</button>
+          </div>)}
+        </div>
+      </section>}
     </>}
   </section>;
 }

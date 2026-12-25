@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { dateRows } from '../utils/transactionFilters';
 import { Transaction, CategoryKey, CategoryConfig } from '../types/finance';
 import { exportToCSV, exportToMarkdown } from '../utils/exportUtils';
 import { DEFAULT_CATEGORY_CONFIGS, getCategoryConfig } from '../config/categoryConfig';
@@ -7,6 +8,7 @@ import { SectionInfoButton } from './SectionInfoButton';
 import { getSmartTags } from '../utils/tagUtils';
 
 interface TransactionLedgerProps {
+  onDeleteMonth?: (month:string)=>void;
   transactions: Transaction[];
   categoryConfigs?: Record<CategoryKey, CategoryConfig>;
   onEditTransaction?: (tx: Transaction) => void;
@@ -19,6 +21,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
   categoryConfigs = DEFAULT_CATEGORY_CONFIGS,
   onEditTransaction,
   onDeleteTransaction,
+  onDeleteMonth,
   onExport
 }) => {
   const { formatCurrency, currencyCode } = useCurrency();
@@ -27,6 +30,12 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const [month,setMonth] = useState('');
+  const [from,setFrom] = useState('');
+  const [to,setTo] = useState('');
+  const [oldest,setOldest] = useState(false);
+  const months = useMemo(()=>Array.from(new Set(transactions.map(t=>t.date.slice(0,7)))).sort().reverse(),[transactions]);
+  const expand = ()=>{setCurrentPage(1);setIsArchiveOpen(true);};
   const [selectedReceiptTx, setSelectedReceiptTx] = useState<Transaction | null>(null);
   const [expandedRecurringGroups, setExpandedRecurringGroups] = useState<Set<string>>(new Set());
   const [itemsPerPage, setItemsPerPage] = useState<number>(100);
@@ -88,9 +97,10 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
     }
   };
 
-  // Filter transactions
+  const dated = useMemo(()=>dateRows(transactions,month,from,to,oldest),[transactions,month,from,to,oldest]);
+  const grouped = activeFilter==='recurring' && !month && !from && !to && !searchTerm && !selectedTagFilter;
   const filtered = useMemo(() => {
-    let list = transactions;
+    let list = dated;
 
     if (activeFilter === 'income') {
       list = list.filter((t) => t.type === 'income');
@@ -120,8 +130,8 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
       );
     }
 
-    return [...list].sort((a,b) => b.date.localeCompare(a.date));
-  }, [transactions, activeFilter, selectedTagFilter, searchTerm]);
+    return list;
+  }, [dated, activeFilter, selectedTagFilter, searchTerm]);
 
   // Reset page when filter or search changes
   const handleFilterChange = (filter: 'all' | 'income' | 'expense' | 'recurring') => {
@@ -137,7 +147,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
   // Build recurring merchant groups for the smart recurring view
   const recurringGroups = useMemo(() => {
     if (activeFilter !== 'recurring') return [];
-    const allRecurring = transactions.filter((t) => t.isRecurring);
+    const allRecurring = filtered;
     const groupMap = new Map<string, {
       key: string;
       displayName: string;
@@ -190,7 +200,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
     const confirmedGroups = groups.filter((g) => g.transactions.length >= 3);
     confirmedGroups.sort((a, b) => b.avgAmount - a.avgAmount);
     return confirmedGroups;
-  }, [transactions, activeFilter]);
+  }, [filtered, activeFilter]);
 
   const totalMonthlyRecurring = useMemo(() => {
     // Unique recurring merchants, sum one avg charge each = estimated monthly
@@ -215,6 +225,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
   }, [filtered, isArchiveOpen, currentPage, itemsPerPage]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
+  React.useEffect(()=>setCurrentPage(p=>Math.min(p,totalPages)),[totalPages]);
 
   const toggleRecurringGroup = (key: string) => {
     setExpandedRecurringGroups((prev) => {
@@ -295,6 +306,23 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
         </span>
       </div>
 
+      <div className="ledger-dates">
+        <label>Month<select value={month} onChange={e=>{setMonth(e.target.value);setFrom('');setTo('');expand();}}>
+          <option value="">All months</option>
+          {month && !months.includes(month) && <option value={month}>{month} (empty)</option>}
+          {months.map(m=><option key={m} value={m}>{new Date(m+'-01T00:00:00Z').toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'})}</option>)}
+        </select></label>
+        <label>From<input type="date" value={from} onChange={e=>{setMonth('');setFrom(e.target.value);expand();}}/></label>
+        <label>To<input type="date" value={to} onChange={e=>{setMonth('');setTo(e.target.value);expand();}}/></label>
+        <label>Date order<select value={oldest?'asc':'desc'} onChange={e=>{setOldest(e.target.value==='asc');expand();}}>
+          <option value="desc">Newest first</option><option value="asc">Oldest first</option>
+        </select></label>
+        {(month || from || to) && <button onClick={()=>{setMonth('');setFrom('');setTo('');expand();}}>Clear dates</button>}
+        {month && months.includes(month) && onDeleteMonth && (activeFilter==='all' && !selectedTagFilter && !searchTerm
+          ? <button className="ledger-remove" onClick={()=>onDeleteMonth(month)}>Delete month ({filtered.length})</button>
+          : <span>Clear search, tags and type filters to delete the whole month.</span>)}
+        {from && to && from>to && <span role="alert">Choose an end date on or after the start date.</span>}
+      </div>
       {/* 2. Embedded Search Bar & Filter Controls */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
         {/* Full-width Search Input */}
@@ -523,7 +551,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
       </div>
 
       {/* 3. Transaction Items Container */}
-      {activeFilter === 'recurring' ? (
+      {grouped ? (
         /* === SMART RECURRING GROUPED VIEW === */
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.875rem' }}>
 
@@ -604,9 +632,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
                 const config = getCategoryConfig(group.category, categoryConfigs);
                 const isExpanded = expandedRecurringGroups.has(group.key);
                 const isIncome = group.type === 'income';
-                const sortedOccurrences = [...group.transactions].sort(
-                  (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-                );
+                const sortedOccurrences = group.transactions;
                 const cadenceLabel = group.transactions.length >= 6 ? 'Bi-Monthly' :
                   group.transactions.length >= 3 ? 'Monthly' : 'Confirmed';
 
@@ -1100,7 +1126,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
           <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>
-            {activeFilter === 'recurring'
+            {grouped
               ? `${recurringGroups.length} recurring merchant${recurringGroups.length !== 1 ? 's' : ''} detected — click any row to expand`
               : isArchiveOpen
                 ? filtered.length === 0
@@ -1110,7 +1136,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
           </span>
 
           {/* User page size input when Archive is open */}
-          {activeFilter !== 'recurring' && isArchiveOpen && (
+          {!grouped && isArchiveOpen && (
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
               <label
                 htmlFor="tx-per-page-input"
@@ -1181,7 +1207,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
         </div>
 
         {/* Pagination & Archive Toggle Controls */}
-        {activeFilter !== 'recurring' && isArchiveOpen ? (
+        {!grouped && isArchiveOpen ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
             {totalPages > 1 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', flexWrap: 'wrap' }}>
@@ -1313,7 +1339,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
             </button>
           </div>
         ) : (
-          activeFilter !== 'recurring' && !isArchiveOpen && (
+          !grouped && !isArchiveOpen && (
             <button
               type="button"
               onClick={() => {

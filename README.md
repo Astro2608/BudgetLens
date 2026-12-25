@@ -3,7 +3,7 @@
 BudgetLens is a private personal finance dashboard that helps you track your income, expenses, and cash runway.
 https://budgetlensfinance.netlify.app
 
-All data stays on your own computer or device. There is no cloud storage, no user account, and no data tracking.
+Your financial records stay in your browser. No sign-in is required.
 
 ---
 <table>
@@ -28,14 +28,14 @@ All data stays on your own computer or device. There is no cloud storage, no use
 
 ## Features
 
-- Private and Local: All data is stored directly in your browser. Nothing is sent to external servers.
+- Financial health creates a report on request. It downloads public price data and compares it with your spending on this device.
 - Cash Runway: See how many months your money will last based on your current spending.
 - Easy Import: Import bank statements from CSV and PDF files, or add transactions manually.
 - Smart Detection: Automatically detects recurring monthly bills and cleans up merchant names.
 - Loan and Debt Tracking: Track loan balances, interest, and payoff schedules.
 - Use the header dropdown to switch accounts and open their savings vaults.
 - Turn on **Settings → Dashboard → Show combined balance** to see totals by currency for the accounts you choose.
-- Offline Ready: Works completely offline after your first visit.
+- After the first visit, you can use the ledger and open saved reports offline. Creating a new Financial health report requires internet access.
 
 ---
 
@@ -77,7 +77,7 @@ If you use Firefox, Safari, or another web browser:
 
 ## Data Privacy and Storage
 
-- Where data lives: All data is saved inside your browser storage (IndexedDB).
+- Where data lives: Ledgers use IndexedDB. Optional health reports use local storage in the same browser profile.
 - Privacy: BudgetLens does not collect, send, or sell your information. No analytics or tracking scripts are used.
 - Backups: Use the Export button inside the app at any time to save your data as a CSV or Markdown file.
 - Moving to a new device: Export your CSV file from your old device, then import it on your new device.

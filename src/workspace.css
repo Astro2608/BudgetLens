@@ -81,3 +81,23 @@ button:focus-visible,a:focus-visible,summary:focus-visible {outline:3px solid va
 .welcome-body .scenarios {background:#383173}
 .undo-import {display:flex;align-items:center;gap:12px;background:var(--bg-card);padding:8px 16px;border-radius:12px;font-size:14px}
 .undo-import button:last-child {margin-left:auto;font-size:20px}
+.undo-import,.ledger-dates {flex-wrap:wrap}
+.ledger-dates {display:flex;gap:10px;align-items:end;font-size:.8125rem;color:var(--text-muted)}
+.ledger-dates label {display:grid;gap:5px;flex:1 1 145px;min-width:0;font-weight:650}
+.ledger-dates :is(input,select,button),.flow-panel .flow-entries button {
+  background:var(--bg-input);color:var(--text-main);border:1px solid var(--border-card);
+  padding:9px 11px;border-radius:10px;min-height:42px;min-width:0;cursor:pointer;font:inherit
+}
+.ledger-dates :is(input,select) {width:100%}
+[data-theme=dark] .ledger-dates {color-scheme:dark}
+.ledger-dates .ledger-remove,.flow-panel .flow-entries .ledger-remove {background:var(--sunset);color:var(--apricot);font-weight:700}
+.flow-panel .flow-detail>div>button {display:flex;width:100%;padding:10px 6px;border-radius:8px;text-align:left;color:var(--text-main)}
+.flow-panel .flow-detail>div>button:is(:hover,[aria-pressed=true]) {background:var(--lavender);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.flow-entries {margin-top:20px;font-size:.875rem;overflow-wrap:anywhere}
+.flow-entries header {flex-wrap:wrap;justify-content:space-between;margin-bottom:10px}
+.flow-list {max-height:60vh;overflow:auto;padding:4px}
+.flow-list>div {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--border-card)}
+.flow-list>div>div {flex:1 1 155px}
+.flow-list small {display:block;color:var(--text-muted);margin-top:4px}
+.flow-list b {margin-right:auto}
+@media(max-width:600px){.flow-list>div>div {flex-basis:100%}}

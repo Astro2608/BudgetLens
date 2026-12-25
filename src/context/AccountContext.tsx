@@ -1,3 +1,4 @@
+import { clearAccountReports } from '../health/history';
 import type { Transaction } from '../types/finance';
 import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo } from 'react';
 import {
@@ -170,6 +171,7 @@ export const AccountProvider: React.FC<{ children: ReactNode }> = ({ children })
     if (!updated.length || updated.length === accounts.length) return false;
     const remaining = subAccounts.filter(vault => vault.parentAccountId !== id);
     const nextId = activeAccountId === id ? updated[0].id : activeAccountId;
+    clearAccountReports(id);
     // Commit the account list, its vaults and the selected workspace together.
     await saveBatch({
       [STORAGE_KEY_VAULTS]: updated,
