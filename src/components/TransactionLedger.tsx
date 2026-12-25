@@ -25,7 +25,8 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
   onExport
 }) => {
   const { formatCurrency, currencyCode } = useCurrency();
-  const [activeFilter, setActiveFilter] = useState<'all' | 'income' | 'expense' | 'recurring'>('all');
+  const [activeFilter, setActiveFilter] = useState<'all' | 'income' | 'expense' | 'recurring' | 'vaults'>('all');
+  const [sourceFilter, setSourceFilter] = useState<string>('all');
   const [selectedTagFilter, setSelectedTagFilter] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
@@ -97,17 +98,74 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
     }
   };
 
+  const isVaultRelated = (t: Transaction): boolean =>
+    t.bankSectionRole === 'vault' ||
+    Boolean(t.isInternalTransfer) ||
+    t.type === 'savings' ||
+    t.category === 'Savings' ||
+    (t.tags || []).some((tg) => {
+      const clean = tg.trim().toLowerCase().replace(/^#/, '');
+      return clean === 'vault' || clean.startsWith('vault-');
+    });
+
+  // Detect available account/vault sources from durable tags & bankSection metadata
+  const availableSources = useMemo(() => {
+    const map = new Map<string, { key: string; label: string; role: 'main' | 'vault' }>();
+    transactions.forEach((t) => {
+      if (t.bankSectionRole === 'vault' && t.bankSection) {
+        map.set(`section:${t.bankSection}`, { key: `section:${t.bankSection}`, label: t.bankSection, role: 'vault' });
+      } else if (t.bankSectionRole === 'main' && t.bankSection) {
+        map.set(`section:${t.bankSection}`, { key: `section:${t.bankSection}`, label: t.bankSection, role: 'main' });
+      } else {
+        (t.tags || []).forEach((tg) => {
+          const clean = tg.trim().toLowerCase().replace(/^#/, '');
+          if (clean === 'main-account' && !map.has('tag:main-account')) {
+            map.set('tag:main-account', { key: 'tag:main-account', label: 'Main Account', role: 'main' });
+          } else if (clean.startsWith('vault-') && !map.has(`tag:${clean}`)) {
+            const nice = clean
+              .slice(6)
+              .split('-')
+              .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ''))
+              .join(' ');
+            map.set(`tag:${clean}`, { key: `tag:${clean}`, label: nice || clean, role: 'vault' });
+          }
+        });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.role !== b.role) return a.role === 'main' ? -1 : 1;
+      return a.label.localeCompare(b.label);
+    });
+  }, [transactions]);
+
+  const hasMultiSource = availableSources.length > 1;
+  const vaultCount = useMemo(() => transactions.filter(isVaultRelated).length, [transactions]);
+
   const dated = useMemo(()=>dateRows(transactions,month,from,to,oldest),[transactions,month,from,to,oldest]);
-  const grouped = activeFilter==='recurring' && !month && !from && !to && !searchTerm && !selectedTagFilter;
+  const grouped = activeFilter==='recurring' && !month && !from && !to && !searchTerm && !selectedTagFilter && sourceFilter==='all';
   const filtered = useMemo(() => {
     let list = dated;
 
     if (activeFilter === 'income') {
-      list = list.filter((t) => t.type === 'income');
+      list = list.filter((t) => t.type === 'income' && !t.isInternalTransfer);
     } else if (activeFilter === 'expense') {
-      list = list.filter((t) => t.type === 'expense' && t.category !== 'Savings');
+      list = list.filter((t) => t.type === 'expense' && t.category !== 'Savings' && !t.isInternalTransfer);
     } else if (activeFilter === 'recurring') {
       list = list.filter((t) => t.isRecurring);
+    } else if (activeFilter === 'vaults') {
+      list = list.filter(isVaultRelated);
+    }
+
+    if (sourceFilter !== 'all') {
+      if (sourceFilter.startsWith('section:')) {
+        const name = sourceFilter.slice(8);
+        list = list.filter((t) => t.bankSection === name);
+      } else if (sourceFilter.startsWith('tag:')) {
+        const tag = sourceFilter.slice(4).toLowerCase();
+        list = list.filter((t) =>
+          (t.tags || []).some((tg) => tg.trim().toLowerCase().replace(/^#/, '') === tag)
+        );
+      }
     }
 
     if (selectedTagFilter) {
@@ -124,6 +182,7 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
           (t.description && t.description.toLowerCase().includes(q)) ||
           t.category.toLowerCase().includes(q) ||
           (t.source && t.source.toLowerCase().includes(q)) ||
+          (t.bankSection && t.bankSection.toLowerCase().includes(q)) ||
           (t.note && t.note.toLowerCase().includes(q)) ||
           (t.tags && t.tags.some((tag) => tag.toLowerCase().includes(q))) ||
           t.date.includes(q)
@@ -131,10 +190,44 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
     }
 
     return list;
-  }, [dated, activeFilter, selectedTagFilter, searchTerm]);
+  }, [dated, activeFilter, sourceFilter, selectedTagFilter, searchTerm]);
+
+  // Quick inline tally for Vaults view (or when filtering to a specific vault source)
+  const vaultStripSummary = useMemo(() => {
+    const selectedMeta = availableSources.find((s) => s.key === sourceFilter);
+    const showStrip = activeFilter === 'vaults' || selectedMeta?.role === 'vault';
+    if (!showStrip) return null;
+
+    // Count vault-side legs so mirrored Main+Vault transfers never double-count
+    const vaultLegs = filtered.filter(
+      (t) =>
+        t.bankSectionRole === 'vault' ||
+        (t.tags || []).some((tg) => {
+          const clean = tg.trim().toLowerCase().replace(/^#/, '');
+          return clean === 'vault' || clean.startsWith('vault-');
+        })
+    );
+    const rows = vaultLegs.length > 0 ? vaultLegs : filtered;
+    let deposited = 0;
+    let withdrawn = 0;
+    for (const t of rows) {
+      const amt = Math.abs(t.amount);
+      if (t.vaultDirection === 'in') deposited += amt;
+      else if (t.vaultDirection === 'out') withdrawn += amt;
+      else if (t.type === 'income' || t.type === 'savings' || t.category === 'Savings') deposited += amt;
+      else withdrawn += amt;
+    }
+    return {
+      label: selectedMeta?.label || 'Vaults & Transfers',
+      deposited,
+      withdrawn,
+      net: deposited - withdrawn,
+      count: rows.length,
+    };
+  }, [activeFilter, sourceFilter, availableSources, filtered]);
 
   // Reset page when filter or search changes
-  const handleFilterChange = (filter: 'all' | 'income' | 'expense' | 'recurring') => {
+  const handleFilterChange = (filter: 'all' | 'income' | 'expense' | 'recurring' | 'vaults') => {
     setActiveFilter(filter);
     setCurrentPage(1);
   };
@@ -383,9 +476,15 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
           {/* Left: Type Filter Chips */}
           <div style={{ display: 'flex', gap: '0.375rem', flexWrap: 'wrap' }}>
-            {(['all', 'income', 'expense', 'recurring'] as const).map((filter) => {
+            {(['all', 'income', 'expense', 'recurring', ...(vaultCount > 0 ? ['vaults'] : [])] as ('all' | 'income' | 'expense' | 'recurring' | 'vaults')[]).map((filter) => {
               const isActive = activeFilter === filter;
-              const labels = { all: 'All Activity', income: 'Income (+)', expense: 'Outflows (-)', recurring: 'Recurring' };
+              const labels: Record<'all' | 'income' | 'expense' | 'recurring' | 'vaults', string> = {
+                all: 'All Activity',
+                income: 'Income (+)',
+                expense: 'Outflows (-)',
+                recurring: 'Recurring',
+                vaults: `Vaults (${vaultCount})`,
+              };
               return (
                 <button
                   key={filter}
@@ -408,6 +507,38 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
                 </button>
               );
             })}
+
+            {/* Direct Source / Vault Selector (visible when Main + Vault sources exist) */}
+            {hasMultiSource && (
+              <select
+                aria-label="Filter by account or vault source"
+                value={sourceFilter}
+                onChange={(e) => {
+                  setSourceFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
+                style={{
+                  padding: '0.35rem 0.65rem',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid',
+                  borderColor: sourceFilter !== 'all' ? 'var(--color-primary)' : 'var(--border-subtle)',
+                  backgroundColor: sourceFilter !== 'all' ? 'var(--color-primary-light)' : 'var(--bg-card)',
+                  color: sourceFilter !== 'all' ? 'var(--color-primary)' : 'var(--text-muted)',
+                  fontSize: '12px',
+                  fontWeight: sourceFilter !== 'all' ? 700 : 500,
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                  outline: 'none',
+                }}
+              >
+                <option value="all">Source: All</option>
+                {availableSources.map((src) => (
+                  <option key={src.key} value={src.key}>
+                    {src.role === 'vault' ? `Vault: ${src.label}` : src.label}
+                  </option>
+                ))}
+              </select>
+            )}
 
             {/* Tag Toggle Filter Button */}
             <button
@@ -871,12 +1002,86 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
               No transactions match {selectedTagFilter ? `tag "#${selectedTagFilter}"` : searchTerm ? `"${searchTerm}"` : `filter "${activeFilter}"`}. Try adjusting your filters.
             </div>
           ) : (
-            displayedList.map((tx) => {
+            <>
+              {vaultStripSummary && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '0.75rem',
+                    padding: '0.625rem 0.875rem',
+                    marginBottom: '0.5rem',
+                    borderRadius: 'var(--radius-md)',
+                    backgroundColor: 'rgba(13, 148, 136, 0.07)',
+                    border: '1px solid rgba(13, 148, 136, 0.24)',
+                    fontSize: '12px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--color-primary)', fontWeight: 700 }}>
+                    <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>savings</span>
+                    <span>{vaultStripSummary.label}</span>
+                    <span style={{ color: 'var(--text-muted)', fontWeight: 500, fontSize: '11px' }}>
+                      · {vaultStripSummary.count} vault entr{vaultStripSummary.count === 1 ? 'y' : 'ies'} (excluded from main cashflow)
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.875rem', fontVariantNumeric: 'tabular-nums' }}>
+                    <span style={{ color: 'var(--text-muted)', fontSize: '11.5px' }}>
+                      In <strong style={{ color: '#10b981' }}>+{formatCurrency(vaultStripSummary.deposited)}</strong>
+                    </span>
+                    <span style={{ color: 'var(--text-muted)', fontSize: '11.5px' }}>
+                      Out <strong style={{ color: 'var(--text-main)' }}>-{formatCurrency(vaultStripSummary.withdrawn)}</strong>
+                    </span>
+                    <span style={{ color: 'var(--text-muted)', fontSize: '11.5px' }}>
+                      Net <strong style={{ color: 'var(--color-primary)' }}>{vaultStripSummary.net >= 0 ? '+' : ''}{formatCurrency(vaultStripSummary.net)}</strong>
+                    </span>
+                  </div>
+                </div>
+              )}
+            {displayedList.map((tx) => {
             const config = getCategoryConfig(tx.category, categoryConfigs);
             const isIncome = tx.type === 'income';
             const isSaving = !isIncome && (tx.type === 'savings' || tx.category === 'Savings');
+            const isInternal = Boolean(tx.isInternalTransfer);
+            const isVaultRow = tx.bankSectionRole === 'vault' || (tx.tags || []).some((tg) => {
+              const clean = tg.trim().toLowerCase().replace(/^#/, '');
+              return clean === 'vault' || clean.startsWith('vault-');
+            });
             const smartTags = getSmartTags(tx);
             const displayDesc = tx.description || tx.note || '';
+
+            const amountColor = isInternal || isSaving
+              ? isVaultRow
+                ? 'var(--color-primary)'
+                : 'var(--text-muted)'
+              : isIncome
+                ? 'var(--accent)'
+                : 'var(--apricot)';
+
+            const amountText = isVaultRow && tx.vaultDirection === 'in'
+              ? `→ +${formatCurrency(tx.amount)}`
+              : isVaultRow && tx.vaultDirection === 'out'
+                ? `← -${formatCurrency(tx.amount)}`
+                : isInternal
+                  ? `⇄ ${formatCurrency(tx.amount)}`
+                  : isSaving
+                    ? formatCurrency(tx.amount)
+                    : isIncome
+                      ? `+${formatCurrency(tx.amount)}`
+                      : `-${formatCurrency(tx.amount)}`;
+
+            const amountSubLabel = isVaultRow && tx.vaultDirection === 'in'
+              ? `Into ${tx.bankSection || 'Vault'}`
+              : isVaultRow && tx.vaultDirection === 'out'
+                ? `From ${tx.bankSection || 'Vault'}`
+                : isInternal
+                  ? 'Internal transfer'
+                  : isSaving
+                    ? 'Savings transfer'
+                    : isIncome
+                      ? 'Income'
+                      : 'Expense';
 
             return (
               <div
@@ -888,7 +1093,16 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
                   justifyContent: 'space-between',
                   gap: '1rem',
                   borderRadius: 'var(--radius-lg)',
-                  backgroundColor: 'var(--bg-card)',
+                  backgroundColor: isVaultRow
+                    ? 'rgba(13, 148, 136, 0.04)'
+                    : isInternal
+                      ? 'var(--bg-canvas-subtle)'
+                      : 'var(--bg-card)',
+                  borderLeft: isVaultRow
+                    ? '3px solid var(--color-primary)'
+                    : isInternal
+                      ? '3px solid var(--border-subtle)'
+                      : '3px solid transparent',
                   transition: 'all 150ms ease',
                   borderBottom: '1px solid var(--border-subtle)'
                 }}
@@ -941,6 +1155,28 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
                       >
                         {categoryConfigs[tx.category]?.label ?? tx.category}
                       </span>
+                      {(isVaultRow || isInternal || (hasMultiSource && tx.bankSection)) && (
+                        <span
+                          style={{
+                            fontSize: '9.5px',
+                            fontWeight: 700,
+                            padding: '1px 6px',
+                            borderRadius: '5px',
+                            backgroundColor: isVaultRow
+                              ? 'rgba(13, 148, 136, 0.14)'
+                              : 'var(--bg-canvas-subtle)',
+                            color: isVaultRow ? 'var(--color-primary)' : 'var(--text-muted)',
+                            border: `1px solid ${isVaultRow ? 'rgba(13, 148, 136, 0.3)' : 'var(--border-subtle)'}`,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '3px',
+                            whiteSpace: 'nowrap',
+                          }}
+                          title={isInternal ? 'Internal transfer between bank sections (excluded from Income/Expense totals)' : `Origin: ${tx.bankSection || 'Account'}`}
+                        >
+                          {isInternal ? '⇄ ' : ''}{isVaultRow ? `Vault: ${tx.bankSection || 'Vault'}` : tx.bankSection || 'Main Account'}
+                        </span>
+                      )}
                       {tx.isRecurring && (
                         <span
                           style={{
@@ -1026,13 +1262,15 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
                       style={{
                         fontSize: '13.5px',
                         fontWeight: 800,
-                        color: isIncome ? 'var(--accent)' : 'var(--apricot)'
+                        color: amountColor,
+                        fontVariantNumeric: 'tabular-nums',
                       }}
+                      title={isInternal ? 'Excluded from main Income & Expense totals' : undefined}
                     >
-                      {isSaving ? formatCurrency(tx.amount) : isIncome ? `+${formatCurrency(tx.amount)}` : `-${formatCurrency(tx.amount)}`}
+                      {amountText}
                     </span>
                     <span style={{ fontSize: '10px', fontWeight: 600, color: 'var(--text-subtle)' }}>
-                      {isSaving ? 'Savings transfer' : isIncome ? 'Income' : 'Expense'}
+                      {amountSubLabel}
                     </span>
                   </div>
 
@@ -1105,7 +1343,8 @@ export const TransactionLedger: React.FC<TransactionLedgerProps> = ({
                 </div>
               </div>
             );
-          })
+          })}
+            </>
         )}
         </div>
       )}
