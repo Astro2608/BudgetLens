@@ -46,10 +46,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const { currencyCode, currencyInfo } = useCurrency();
   const [localConfigs, setLocalConfigs] = useState<Record<CategoryKey, CategoryConfig>>(categoryConfigs);
   const [localBalance, setLocalBalance] = useState<string>(initialBalance.toString());
-  const { accounts } = useAccounts();
+  const { accounts, updateAccount } = useAccounts();
+  const [accountNames, setAccountNames] = useState<Record<string, string>>({});
   const [dashboard, setDashboard] = useState(preferences);
   const includedCount = accounts.filter(a => !dashboard.excluded.includes(a.id)).length;
-  useEffect(() => { if (isOpen) setDashboard(preferences); }, [preferences, isOpen]);
+  useEffect(() => {
+    if (isOpen) {
+      setDashboard(preferences);
+      const map: Record<string, string> = {};
+      accounts.forEach((a) => { map[a.id] = a.name; });
+      setAccountNames(map);
+    }
+  }, [preferences, isOpen, accounts]);
   const [activeTab, setActiveTab] = useState<'dashboard' | 'categories' | 'balance' | 'bank_templates' | 'recovery'>('categories');
   useEffect(() => {
     if (isOpen && openBackup) setActiveTab('recovery');
@@ -241,6 +249,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         return;
       }
     }
+    // Persist any renamed accounts (including Primary Account)
+    for (const acc of accounts) {
+      const nextName = (accountNames[acc.id] ?? acc.name).trim();
+      if (nextName && nextName !== acc.name) {
+        updateAccount(acc.id, { name: nextName }).catch((err) =>
+          console.error('Failed to rename account:', err)
+        );
+      }
+    }
     onSaveCategoryConfigs(localConfigs);
     onSaveInitialBalance(balance);
 
@@ -360,6 +377,70 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
           <div style={{ padding: '1.25rem 1.5rem', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             {activeTab === 'dashboard' && <div className="dashboard-settings">
+              <fieldset style={{ marginBottom: '0.5rem' }}>
+                <legend>Account names</legend>
+                <p>Rename any account, including your Primary Account. Changes apply immediately across the dashboard.</p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
+                  {accounts.map((account) => {
+                    const draft = accountNames[account.id] ?? account.name;
+                    const isDirty = draft.trim().length > 0 && draft.trim() !== account.name;
+                    return (
+                      <div key={account.id} style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                        <i style={{ width: '10px', height: '10px', borderRadius: '50%', background: account.color, flexShrink: 0, display: 'inline-block' }} />
+                        <input
+                          type="text"
+                          aria-label={`Name for ${account.name}`}
+                          value={draft}
+                          onChange={(e) =>
+                            setAccountNames((prev) => ({ ...prev, [account.id]: e.target.value }))
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && isDirty) {
+                              e.preventDefault();
+                              updateAccount(account.id, { name: draft.trim() });
+                            }
+                          }}
+                          style={{
+                            flex: 1,
+                            padding: '6px 10px',
+                            borderRadius: '8px',
+                            border: `1px solid ${isDirty ? 'var(--color-primary)' : 'var(--border-subtle)'}`,
+                            backgroundColor: 'var(--bg-input)',
+                            color: 'var(--text-main)',
+                            fontSize: '13px',
+                            fontWeight: 600,
+                            fontFamily: 'inherit',
+                            outline: 'none',
+                          }}
+                        />
+                        <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-subtle)', minWidth: '32px', textAlign: 'right' }}>
+                          {account.currency}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={!isDirty}
+                          onClick={() => {
+                            if (isDirty) updateAccount(account.id, { name: draft.trim() });
+                          }}
+                          style={{
+                            padding: '5px 10px',
+                            borderRadius: '7px',
+                            border: `1px solid ${isDirty ? 'var(--color-primary-border)' : 'var(--border-subtle)'}`,
+                            backgroundColor: isDirty ? 'var(--color-primary-light)' : 'var(--bg-canvas-subtle)',
+                            color: isDirty ? 'var(--color-primary)' : 'var(--text-subtle)',
+                            fontSize: '11.5px',
+                            fontWeight: 700,
+                            fontFamily: 'inherit',
+                            cursor: isDirty ? 'pointer' : 'default',
+                          }}
+                        >
+                          {isDirty ? 'Rename' : 'Saved'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </fieldset>
               <label className="combined-toggle">
                 Show combined balance
                 <input type="checkbox" role="switch" checked={dashboard.combined}

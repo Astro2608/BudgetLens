@@ -259,8 +259,8 @@ export function healAndReconcileTransactions(
   for (let i = 0; i < transactions.length; i++) {
     const tx = transactions[i];
 
-    // Only reconcile if we have a running balance chain to compare against
-    if (prevBal !== undefined && tx.runningBalance !== undefined && tx.runningBalance > 0) {
+    // Only reconcile if we have a running balance chain to compare against (includes 0.00 and negative balances)
+    if (prevBal !== undefined && tx.runningBalance !== undefined) {
       const expectedIfExpense = roundCents(prevBal - tx.amount);
       const expectedIfIncome = roundCents(prevBal + tx.amount);
 
@@ -312,7 +312,7 @@ export function healAndReconcileTransactions(
       }
     }
 
-    if (tx.runningBalance !== undefined && tx.runningBalance > 0) {
+    if (tx.runningBalance !== undefined) {
       prevBal = tx.runningBalance;
     }
   }

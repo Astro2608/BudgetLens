@@ -615,7 +615,12 @@ export async function parseBankPDF(file: File): Promise<CSVParseResult> {
           category = detectCategoryFromTitle(title);
         }
 
-        const runningBalance = balanceParsed.amount > 0 ? balanceParsed.amount : undefined;
+        const runningBalance =
+          rowBalanceStr && /\d/.test(rowBalanceStr)
+            ? balanceParsed.isDR && balanceParsed.rawNumeric >= 0
+              ? -balanceParsed.amount
+              : balanceParsed.rawNumeric
+            : undefined;
 
         const noteFragments = [`PDF e-Statement (${file.name})`, `Section: ${sectionName}`, `Original: ${originalTitle}`];
         if (fxNote) noteFragments.push(fxNote);
