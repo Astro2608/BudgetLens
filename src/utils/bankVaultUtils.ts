@@ -33,6 +33,22 @@ export function getSectionTag(name: string, role: 'main' | 'vault'): string {
 }
 
 /**
+ * Strips trailing "Account No. 290-15490-1" metadata from consolidated statement headings
+ * while preserving the extracted account number for reliable internal transfer pairing.
+ */
+export function parseSectionHeading(raw: string): { displayName: string; accountNo?: string } {
+  const cleaned = (raw || '').replace(/\s+/g, ' ').trim();
+  const acctMatch = cleaned.match(/\s+Account\s+No\.?\s*:?\s*([A-Z0-9-]{6,})$/i);
+  if (acctMatch) {
+    return {
+      displayName: cleaned.slice(0, acctMatch.index).trim() || cleaned,
+      accountNo: acctMatch[1].trim(),
+    };
+  }
+  return { displayName: cleaned };
+}
+
+/**
  * Determines whether a statement section heading represents the primary checking/main account.
  */
 export function isMainSectionName(name: string): boolean {
@@ -46,6 +62,26 @@ export function isMainSectionName(name: string): boolean {
     normalized === 'savings account' ||
     normalized === 'main'
   );
+}
+
+/**
+ * Assigns 'main' vs 'vault' roles across ordered section names discovered in a statement.
+ * - If any section is explicitly named "Main Account" (etc.), that section is 'main'.
+ * - Otherwise (e.g. DBS/POSB Consolidated Statements with named accounts), the FIRST section
+ *   encountered is treated as 'main' and all subsequent accounts are treated as 'vault'.
+ */
+export function assignSectionRoles(sectionNames: string[]): Map<string, 'main' | 'vault'> {
+  const unique = Array.from(new Set(sectionNames.filter(Boolean)));
+  const roles = new Map<string, 'main' | 'vault'>();
+  if (unique.length === 0) return roles;
+
+  const explicitMain = unique.find((n) => isMainSectionName(n));
+  const primaryName = explicitMain || unique[0];
+
+  for (const name of unique) {
+    roles.set(name, name === primaryName ? 'main' : 'vault');
+  }
+  return roles;
 }
 
 /**
@@ -84,23 +120,39 @@ export function suggestVaultIcon(name: string): string {
 }
 
 /**
- * Detects mirror internal transfers between Main Account and secondary bank vault sections
- * (same date, exact same amount, opposite direction, cross-referenced section titles).
- * Marks both legs as internal savings transfers so dashboard Income/Expense totals are never
- * inflated, while preserving each leg's exact direction inside its own vault view.
+ * Detects mirror internal transfers between Main Account and secondary bank vault/account sections
+ * (same date, exact same amount, opposite direction).
+ * Matches via ANY of:
+ *   1. Cross-referenced display names (e.g. Trust "Emergency Funds" <-> "Main Account")
+ *   2. Shared bank transfer reference ID (e.g. DBS "FT261019MB80242753")
+ *   3. Cross-referenced account numbers (e.g. DBS "271-422199-1:IB" <-> "290-15490-1:IB")
  */
-export function pairInternalVaultTransfers(transactions: Transaction[]): number {
+export function pairInternalVaultTransfers(
+  transactions: Transaction[],
+  sectionAccountNos?: Map<string, string>
+): number {
   const mainTxs = transactions.filter((t) => t.bankSectionRole === 'main');
   const vaultTxs = transactions.filter((t) => t.bankSectionRole === 'vault');
   if (mainTxs.length === 0 || vaultTxs.length === 0) return 0;
+
+  const getSearchableText = (t: Transaction) =>
+    `${t.title || ''} ${t.description || ''} ${t.note || ''}`.toLowerCase();
+
+  const extractTransferRefs = (text: string): string[] => {
+    const matches = text.match(/\bft\d{6}[a-z0-9]{4,}\b/gi) || [];
+    return matches.map((m) => m.toLowerCase());
+  };
 
   const usedMainIds = new Set<string>();
   let pairCount = 0;
 
   for (const vTx of vaultTxs) {
     if (vTx.isInternalTransfer) continue;
-    const vaultNameLower = (vTx.bankSection || '').trim().toLowerCase();
-    const vTitleLower = (vTx.title || '').trim().toLowerCase();
+    const vaultName = vTx.bankSection || '';
+    const vaultNameLower = vaultName.trim().toLowerCase();
+    const vaultAcctNo = (sectionAccountNos?.get(vaultName) || '').toLowerCase();
+    const vText = getSearchableText(vTx);
+    const vRefs = extractTransferRefs(vText);
     const vDir = vTx.vaultDirection || (vTx.type === 'income' ? 'in' : 'out');
 
     const match = mainTxs.find((mTx) => {
@@ -112,16 +164,27 @@ export function pairInternalVaultTransfers(transactions: Transaction[]): number 
       // Must move in opposite directions (out of main -> into vault, or vice versa)
       if (mDir === vDir) return false;
 
-      const mainNameLower = (mTx.bankSection || 'main account').trim().toLowerCase();
-      const mTitleLower = (mTx.title || '').trim().toLowerCase();
+      const mainName = mTx.bankSection || 'Main Account';
+      const mainNameLower = mainName.trim().toLowerCase();
+      const mainAcctNo = (sectionAccountNos?.get(mainName) || '').toLowerCase();
+      const mText = getSearchableText(mTx);
 
-      const mainMentionsVault = Boolean(vaultNameLower && mTitleLower.includes(vaultNameLower));
+      // Criterion 1: Display name cross-reference (Trust style)
+      const mainMentionsVault = Boolean(vaultNameLower && mText.includes(vaultNameLower));
       const vaultMentionsMain = Boolean(
-        (mainNameLower && vTitleLower.includes(mainNameLower)) ||
-        vTitleLower.includes('main account')
+        (mainNameLower && vText.includes(mainNameLower)) ||
+        vText.includes('main account')
       );
+      if (mainMentionsVault || vaultMentionsMain) return true;
 
-      return mainMentionsVault || vaultMentionsMain;
+      // Criterion 2: Exact shared funds transfer reference ID (DBS/POSB style)
+      if (vRefs.length > 0 && vRefs.some((ref) => mText.includes(ref))) return true;
+
+      // Criterion 3: Cross-referenced account numbers (DBS/POSB style)
+      if (vaultAcctNo && mText.includes(vaultAcctNo)) return true;
+      if (mainAcctNo && vText.includes(mainAcctNo)) return true;
+
+      return false;
     });
 
     if (match) {
@@ -153,12 +216,13 @@ export function pairInternalVaultTransfers(transactions: Transaction[]): number 
  */
 export function buildDetectedSections(
   transactions: Transaction[],
-  sectionBalances: Map<string, { openingBalance?: number; closingBalance?: number }>
+  sectionBalances: Map<string, { openingBalance?: number; closingBalance?: number }>,
+  sectionRoles?: Map<string, 'main' | 'vault'>
 ): DetectedBankSection[] {
   const map = new Map<string, DetectedBankSection>();
 
   for (const [name, bal] of sectionBalances.entries()) {
-    const role: 'main' | 'vault' = isMainSectionName(name) ? 'main' : 'vault';
+    const role: 'main' | 'vault' = sectionRoles?.get(name) ?? (isMainSectionName(name) ? 'main' : 'vault');
     map.set(name, {
       name,
       role,
@@ -173,7 +237,7 @@ export function buildDetectedSections(
 
   for (const tx of transactions) {
     const name = tx.bankSection || 'Main Account';
-    const role: 'main' | 'vault' = tx.bankSectionRole || (isMainSectionName(name) ? 'main' : 'vault');
+    const role: 'main' | 'vault' = tx.bankSectionRole || sectionRoles?.get(name) || (isMainSectionName(name) ? 'main' : 'vault');
     let section = map.get(name);
     if (!section) {
       const bal = sectionBalances.get(name);

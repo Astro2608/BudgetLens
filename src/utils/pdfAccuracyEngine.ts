@@ -55,17 +55,23 @@ export const BANK_PDF_EXTENSIONS: Record<string, BankTemplatePdfExtensions> = {
   dbs_posb: {
     noisePatterns: [
       /^Transaction\s+Details/i,
+      /^Account\s+Summary\b/i,
       /^Deposits$/i,
       /^Account\s+No\b/i,
       /POSB\s+eEveryday\s+Savings\s+Account/i,
       /DBS\s+Multiplier\s+Account/i,
+      /My\s+Account\s+\(BAT\s+Account\)/i,
       /^Page\s+\d+\s+of\s+\d+/i,
       /^Total$/i,
-      /^Balance\s+Carried\s+Forward/i,
+      /^(?:Total\s+)?Balance\s+Carried\s+Forward/i,
       /^Currency:/i,
+      /^Messages\s+For\s+You$/i,
+      /^For\s+Your\s+Information$/i,
+      /^PDS_MMCON/i,
+      /^SG\d{6,}/i,
     ],
     balanceBroughtForwardKeywords: [
-      /^Balance\s+Brought\s+Forward$/i,
+      /(?:^|\b)Balance\s+Brought\s+Forward\b/i,
     ],
   },
 

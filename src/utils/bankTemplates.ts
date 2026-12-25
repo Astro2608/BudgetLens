@@ -127,7 +127,7 @@ export const BUILT_IN_TEMPLATES: BankTemplate[] = [
     name: 'DBS / POSB Bank (Singapore)',
     currency: 'SGD',
     isBuiltIn: true,
-    signatureKeywords: ['transaction date', 'reference', 'description', 'debit amount', 'credit amount', 'balance'],
+    signatureKeywords: ['dbs', 'posb', 'consolidated statement', 'balance brought forward', 'withdrawal', 'deposit', 'transaction date', 'debit amount', 'credit amount', 'balance'],
     mapping: { dateCol: 0, refCol: 1, descCol: 2, debitCol: 3, creditCol: 4, balanceCol: 5 },
     titleExtractors: [
       { type: 'take_first_line' },

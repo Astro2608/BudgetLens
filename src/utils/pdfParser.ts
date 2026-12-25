@@ -24,6 +24,8 @@ import {
 } from './pdfAccuracyEngine';
 import {
   isMainSectionName,
+  parseSectionHeading,
+  assignSectionRoles,
   buildSectionTags,
   pairInternalVaultTransfers,
   buildDetectedSections
@@ -310,31 +312,32 @@ function findSectionHeadingAbove(
   lines: PdfLine[],
   headerIdx: number,
   fallbackName: string
-): { name: string; headingY?: number } {
+): { name: string; accountNo?: string; headingY?: number } {
   const PAGE_CHROME_RX =
-    /^(?:trust\s+bank\s+singapore|gst\s+reg\s+no|transaction\s+details|activity\s+summary|important\s+notice|deposit\s+insurance|savings\s+account\s+by\s+trust|page\s+\d+(?:\s*of\s*\d+)?)/i;
+    /^(?:trust\s+bank\s+singapore|gst\s+reg\s+no|transaction\s+details|activity\s+summary|important\s+notice|deposit\s+insurance|savings\s+account\s+by\s+trust|deposits|page\s+\d+(?:\s*of\s*\d+)?)/i;
   const ROW_LIKE_RX =
     /\b(?:previous\s+balance|closing\s+balance|opening\s+balance|balance\s+brought\s+forward|balance\s+carried\s+forward)\b/i;
 
   for (let i = headerIdx - 1; i >= Math.max(0, headerIdx - 4); i--) {
     const candidate = lines[i].items.map((it) => it.str.trim()).join(' ').replace(/\s+/g, ' ').trim();
-    if (!candidate || candidate.length < 2 || candidate.length > 60) continue;
+    if (!candidate || candidate.length < 2 || candidate.length > 90) continue;
     if (PAGE_CHROME_RX.test(candidate)) continue;
     if (ROW_LIKE_RX.test(candidate)) break;
     // Skip data rows (dates or ending currency figures)
     if (DATE_REGEX.test(candidate)) break;
     if (/\d+\.\d{2}$/.test(candidate)) break;
-    return { name: candidate, headingY: lines[i].y };
+    const parsed = parseSectionHeading(candidate);
+    return { name: parsed.displayName, accountNo: parsed.accountNo, headingY: lines[i].y };
   }
 
   return { name: fallbackName };
 }
 
 /**
- * Extracts closing balance from a "Closing balance" line (e.g. "31 Oct Closing balance 2,750.00").
+ * Extracts closing balance from a "Closing balance" or "Total Balance Carried Forward" line.
  */
 function extractClosingBalanceFromLine(lineText: string, lineTokens: string[]): number | undefined {
-  if (!/\bclosing\s+balance\b/i.test(lineText)) return undefined;
+  if (!/\b(?:closing\s+balance|total\s+balance\s+carried\s+forward)\b/i.test(lineText)) return undefined;
   for (let i = lineTokens.length - 1; i >= 0; i--) {
     const tok = lineTokens[i].trim();
     if (!/\d/.test(tok)) continue;
@@ -359,6 +362,17 @@ export async function parseBankPDF(file: File): Promise<CSVParseResult> {
   // Opening balance seed from "Balance Brought Forward" / "Previous balance" line (Main Account)
   let openingBalance: number | undefined;
   const sectionBalances = new Map<string, { openingBalance?: number; closingBalance?: number }>();
+  const sectionAccountNos = new Map<string, string>();
+  const orderedSectionNames: string[] = [];
+
+  const registerSection = (name: string, accountNo?: string) => {
+    if (name && !orderedSectionNames.includes(name)) {
+      orderedSectionNames.push(name);
+    }
+    if (name && accountNo && !sectionAccountNos.has(name)) {
+      sectionAccountNos.set(name, accountNo);
+    }
+  };
 
   const recordSectionBalance = (sectionName: string, kind: 'opening' | 'closing', value: number) => {
     const existing = sectionBalances.get(sectionName) || {};
@@ -411,6 +425,7 @@ export async function parseBankPDF(file: File): Promise<CSVParseResult> {
       if (detected) {
         const heading = findSectionHeadingAbove(lineMap, idx, lastSeenSectionName);
         lastSeenSectionName = heading.name;
+        registerSection(heading.name, heading.accountNo);
         tables.push({
           headerY: lineMap[idx].y,
           headingY: heading.headingY,
@@ -786,8 +801,12 @@ export async function parseBankPDF(file: File): Promise<CSVParseResult> {
   };
 
   // PASS 2: Process every table section across all pages strictly inside its vertical bounds
+  const TRAILING_INFO_PAGE_RX = /\b(?:messages\s+for\s+you|for\s+your\s+information|deposit\s+insurance\s+scheme)\b/i;
+  let seenAnyTablePage = false;
+
   for (const pageData of pages) {
     if (pageData.tables.length > 0) {
+      seenAnyTablePage = true;
       for (const table of pageData.tables) {
         activeZones = table.zones;
         activeSectionName = table.sectionName;
@@ -805,6 +824,16 @@ export async function parseBankPDF(file: File): Promise<CSVParseResult> {
       continue;
     }
 
+    // Stop reading trailing legal/disclaimer pages (e.g. DBS Pages 8-9 "Messages For You")
+    if (seenAnyTablePage) {
+      const pageText = pageData.lineMap
+        .map((l) => l.items.map((it) => it.str.trim()).join(' '))
+        .join(' ');
+      if (TRAILING_INFO_PAGE_RX.test(pageText)) {
+        break;
+      }
+    }
+
     for (const line of pageData.lineMap) {
       processLine(line, activeZones, activeSectionName);
     }
@@ -816,20 +845,93 @@ export async function parseBankPDF(file: File): Promise<CSVParseResult> {
     );
   }
 
-  // Pair mirrored internal transfers between Main Account and Vault sections (e.g. Emergency Funds)
-  pairInternalVaultTransfers(parsedList);
+  // Assign durable 'main' vs 'vault' roles across discovered sections
+  // (e.g. Trust: Main Account -> main, Emergency Funds -> vault;
+  //       DBS:   POSB eEveryday Savings Account -> main, My Account (BAT Account) -> vault)
+  const discoveredNames = [
+    ...orderedSectionNames,
+    ...parsedList.map((t) => t.bankSection || 'Main Account')
+  ];
+  const sectionRoles = assignSectionRoles(discoveredNames);
+
+  parsedList.forEach((tx) => {
+    const secName = tx.bankSection || 'Main Account';
+    const role = sectionRoles.get(secName) ?? (isMainSectionName(secName) ? 'main' : 'vault');
+    tx.bankSectionRole = role;
+    // Rebuild durable source tags cleanly using resolved role (drops stale 'vault'/'main-account' guesses)
+    const preserved = (tx.tags || []).filter(
+      (tg) => tg !== 'main-account' && tg !== 'vault' && !tg.startsWith('vault-')
+    );
+    tx.tags = buildSectionTags(secName, role, preserved);
+  });
+
+  // MODULE C: Per-section Mathematical Self-Healing Reconciler
+  // Reconciles each account's running balance chain independently so switching from
+  // POSB (e.g. 2,115.15) to My Account (e.g. 6.13) never raises a false mismatch.
+  const sectionGroups = new Map<string, Transaction[]>();
+  parsedList.forEach((tx) => {
+    const secName = tx.bankSection || 'Main Account';
+    const arr = sectionGroups.get(secName) || [];
+    arr.push(tx);
+    sectionGroups.set(secName, arr);
+  });
+
+  let totalRowsVerified = 0;
+  let allVerified = true;
+  const combinedDiscrepancies: Array<{
+    rowIndex: number;
+    date: string;
+    expectedBalance: number;
+    actualBalance: number;
+    diff: number;
+  }> = [];
+  let mainOpeningBalance: number | undefined = openingBalance;
+  let mainClosingBalance: number | undefined;
+
+  for (const [secName, secTxs] of sectionGroups.entries()) {
+    const secOpen = sectionBalances.get(secName)?.openingBalance;
+    const res = healAndReconcileTransactions(secTxs, secOpen);
+    totalRowsVerified += res.reconciliation.totalRowsVerified;
+    if (!res.reconciliation.is100PercentVerified) {
+      allVerified = false;
+    }
+    res.reconciliation.discrepancies.forEach((d) => {
+      const globalIdx = parsedList.indexOf(secTxs[d.rowIndex]);
+      combinedDiscrepancies.push({
+        ...d,
+        rowIndex: globalIdx >= 0 ? globalIdx : d.rowIndex,
+      });
+    });
+    if (sectionRoles.get(secName) === 'main') {
+      if (mainOpeningBalance === undefined) mainOpeningBalance = secOpen;
+      mainClosingBalance = res.reconciliation.closingBalance;
+    }
+  }
+
+  const reconciliation = {
+    is100PercentVerified: allVerified,
+    openingBalance: mainOpeningBalance,
+    closingBalance: mainClosingBalance,
+    totalRowsVerified,
+    discrepancies: combinedDiscrepancies,
+  };
+  const balanceDiscrepancyCount = combinedDiscrepancies.length;
+  const healedList = parsedList;
+
+  // Keep vaultDirection in sync after any self-healing income/expense flips
+  healedList.forEach((tx) => {
+    if (tx.type === 'income') tx.vaultDirection = 'in';
+    else if (tx.type === 'expense') tx.vaultDirection = 'out';
+  });
+
+  // Pair mirrored internal transfers between Main Account and Vault sections
+  // (runs AFTER per-section balance reconciliation so balance chains remain exact!)
+  pairInternalVaultTransfers(healedList, sectionAccountNos);
 
   // Build detected section summary for auto-vault mapping in Review Statement
-  const detectedSections = buildDetectedSections(parsedList, sectionBalances);
+  const detectedSections = buildDetectedSections(healedList, sectionBalances, sectionRoles);
 
-  // MODULE C: Mathematical Self-Healing Reconciler
-  const {
-    transactions: healedList,
-    reconciliation,
-    balanceDiscrepancyCount
-  } = healAndReconcileTransactions(parsedList, openingBalance);
-
-  // Compute unrecognizedCount AFTER healing
+  // Compute unrecognizedCount AFTER healing and pairing
   const unrecognizedCount = countUnrecognizedTransactions(healedList);
 
   // Calculate final external totals (excluding internal vault transfers so nothing double-counts!)
